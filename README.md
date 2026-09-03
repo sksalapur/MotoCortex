@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="MotoCortex Logo" width="120" />
+  <img src="docs/assets/logo.png" alt="MotoCortex Logo" width="120" />
 </p>
 
 <h1 align="center">🏍️ MotoCortex</h1>
