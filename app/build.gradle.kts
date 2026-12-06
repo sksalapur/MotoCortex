@@ -95,6 +95,11 @@ dependencies {
     // OSM Tile Maps (used strictly post-ride when online, with offline Canvas fallback)
     implementation(libs.osmdroid.android)
 
+    // Android Auto Car App & Glance Split-Screen Car Widget
+    implementation(libs.androidx.car.app)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
+
     // Unit Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

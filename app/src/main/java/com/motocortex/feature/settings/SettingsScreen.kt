@@ -87,6 +87,7 @@ fun SettingsScreen(
     val connectionState by viewModel.connectionState.collectAsState()
     val telemetryState by viewModel.telemetryState.collectAsState()
     val dailyPeaks by viewModel.dailyPeaks.collectAsState()
+    val externalImuStatus by viewModel.externalImuStatus.collectAsState()
     val uiConfig by viewModel.uiConfig.collectAsState()
 
     var showTpsWizard by remember { mutableStateOf(false) }
@@ -155,6 +156,23 @@ fun SettingsScreen(
             SettingsToggleRow("G-Force & Max Lean Pod", uiConfig.showGForcePod, viewModel::setShowGForcePod)
             SettingsToggleRow("RIDE Mode (Simplify >30 km/h)", uiConfig.rideModeEnabled, viewModel::setRideModeEnabled)
             SettingsToggleRow("Show Power in kW (off = HP)", uiConfig.powerUnitKw, viewModel::setPowerUnitKw)
+            SettingsToggleRow(
+                label = "Remote IMU (camellia · UDP :${externalImuStatus.port})",
+                checked = uiConfig.externalImuEnabled,
+                onCheckedChange = viewModel::setExternalImuEnabled
+            )
+            if (uiConfig.externalImuEnabled) {
+                Text(
+                    text = if (externalImuStatus.active) {
+                        "LIVE UDP STREAM · ${externalImuStatus.packetCount} pkts (<500ms fallback armed)"
+                    } else {
+                        "Listening on UDP :${externalImuStatus.port} · Using phone IMU fallback until packets arrive"
+                    },
+                    color = if (externalImuStatus.active) colors.secondary else colors.dimInk,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -496,7 +514,14 @@ private fun SettingsToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, color = colors.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = label,
+            color = colors.ink,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

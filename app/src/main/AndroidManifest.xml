@@ -58,6 +58,36 @@
             </intent-filter>
         </receiver>
 
+        <!-- Android Auto App Manifest Metadata -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
+        <service
+            android:name=".feature.auto.MotoCortexCarAppService"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+
+        <!-- Glance Split-Screen Car / Handlebar Widget -->
+        <receiver
+            android:name=".feature.auto.MotoCortexCarWidgetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/moto_widget_info" />
+        </receiver>
+
         <!-- FileProvider for sharing GPX/CSV exports via ShareSheet -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -1,24 +1,26 @@
 # GEMINI.md — MotoCortex Project Context & Invariants
 
 ## Project Overview
-MotoCortex is a single-module, **100% offline** (`:app`, package `com.motocortex`, `minSdk = 26`, `targetSdk = 35`, JVM 17) Kotlin + Jetpack Compose motorcycle OBD-II telemetry HUD, diagnostics scanner, and trip logger. Primary reference platform: **TVS Ronin 225** (ISO 15765-4 CAN, 11-bit, 500 kbaud).
+MotoCortex is a single-module, **offline-first** (`:app`, package `com.motocortex`, `minSdk = 26`, `targetSdk = 35`, JVM 17) Kotlin + Jetpack Compose motorcycle OBD-II telemetry HUD, diagnostics scanner, performance lab, service log, and trip logger. Primary reference platform: **TVS Ronin 225** (ISO 15765-4 CAN, 11-bit, 500 kbaud). Live HUD, OBD-II polling, and trip recording remain 100% offline (`INTERNET` permission is strictly scoped to optional post-ride OSMDroid map tiles / `Geocoder` place names, and local LAN UDP port `49155` for `camellia`).
 
 ## Tech Stack & Core Subsystem Map
-- **UI & Navigation:** Jetpack Compose (BOM `2025.05.01`), Material 3 dark theme (`ui/theme/`), Navigation Compose (`app/navigation/Routes.kt`, `MotoCortexNavHost.kt`), per-route HUD immersive mode in `MainActivity.kt`.
+- **UI & Navigation:** Jetpack Compose (BOM `2025.05.01`), Material 3 cockpit theming (`ui/theme/CockpitPalette.kt`: 4 layouts `NEO`, `APEX_TACH`, `FIGHTER_COCKPIT`, `TRACK_GFORCE` × 4 palettes `OLED_CYAN`, `RACING_AMBER`, `AVIONICS_GREEN`, `DAYLIGHT`), AGSL `RuntimeShader` bezel glass sheen (API 33+, `Brush` fallback `< 33`), Navigation Compose (`app/navigation/Routes.kt`, `MotoCortexNavHost.kt`), per-route HUD immersive mode in `MainActivity.kt`.
+- **Android Auto & Widget (`feature/auto/`):** `MotoCortexCarAppService` (`androidx.car.app` `IOT` category `PaneTemplate` + `GridTemplate`), `MotoCortexCarWidget` / `MotoCortexCarWidgetReceiver` (Jetpack Glance 1.1.1 + `WidgetUpdateBridge` throttled 15s updates), Hilt `@EntryPoint` `MotoCortexAutoEntryPoint`.
 - **DI & Async:** Hilt (`app/di/`), Kotlin Coroutines, `StateFlow`/`SharedFlow`. (No Firebase, no WorkManager, no cloud telemetry dependencies.)
 - **Bluetooth & OBD-II (`core/bluetooth/`, `core/obd/`):**
-  - `Elm327Service.kt`: Bluetooth Classic RFCOMM (`SPP_UUID` with reflection Channel 1 fallback), AT initialization, `Mutex`-serialized command queue, 3-tier priority polling loop, `NO DATA` backoff, bounded 5-attempt reconnect (`1s–16s`), dynamic TPS bounds via `setTpsBounds(idlePct, wotPct)`.
-  - `ObdCommand.kt`, `PidRegistry.kt`, `ResponseParser.kt`: 15 Mode `01`/AT commands (including `0142` ECU Control Module Voltage), UDS `7F xx 78` Response Pending handling, and generic NRC parsing.
+  - `Elm327Service.kt`: Bluetooth Classic RFCOMM (`SPP_UUID` with reflection Channel 1 fallback), AT initialization, `Mutex`-serialized command queue, 3-tier priority polling loop, `setHighSpeedPolling()` (`010D`+`010C` rapid mode for Performance Lab), `NO DATA` backoff, bounded 5-attempt reconnect (`1s–16s`), dynamic TPS bounds via `setTpsBounds(idlePct, wotPct)`.
+  - `ObdCommand.kt`, `PidRegistry.kt`, `ResponseParser.kt`, `IsoTpDtcParser.kt`: 15 Mode `01`/AT commands (including `0142` ECU Control Module Voltage), UDS `7F xx 78` Response Pending handling, ISO-TP multi-frame (`0:`/`1:`/`2:` & CAN `10 XX`/`21..2F`) parsing for Modes `03`/`07`/`0A`, and Mode `02` Freeze Frame decoding.
   - `AutoPairingReceiver.kt`: PIN `1234` / `0000` broadcast handler; `BluetoothPermissionGate.kt`: runtime permission UI gate.
-- **Domain Engine (`domain/metrics/`, `domain/alerts/`, `domain/trip/`):**
+- **Domain Engine (`domain/metrics/`, `domain/alerts/`, `domain/trip/`, `domain/performance/`):**
   - `DerivedMetricsEngine.kt`: Combines `connectionState` + `TelemetryState` + active `BikeProfileEntity` into `DerivedMetrics` (resets live outputs on disconnect, applies `profile.voltageOffsetV`, persists incremental fuel burn).
   - `GearDetector.kt`, `FuelEconomyCalculator.kt` (MAF with Speed-Density fallback using `MAP`/`IAT`/`RPM`/`displacementCc`/VE curve/trims & persistent tank fuel), `PowerTorqueCalculator.kt` (live kW, HP, Nm with EMA smoothing), `BatteryHealthAnalyzer.kt`, `ClutchSlipDetector.kt`, `EngineProtectionEvaluator.kt` (`coldRevving`, closed-throttle downshift `overRev`, `engineLugging`).
+  - `PerformanceCalculator.kt`: Fused high-speed OBD + 50 Hz accel timing for `0_60`, `0_100`, `60_0_BRAKE`, `QUARTER_MILE`, and `TOP_SPEED`.
   - `AlertEngine.kt`, `AlertCooldownManager.kt`, `AlertPriority.kt`.
-  - `TripManager.kt` (`NonCancellable` flush, summary finalized before `TripState.Ended`), `TripRecordingService.kt` (`connectedDevice|location` FGS + `PARTIAL_WAKE_LOCK`), `SensorFusionManager.kt` (calibrated bike chassis-frame G/lean projection), `DailyLeanTracker.kt` (date-keyed L/R lean + peak G persistence), `RiderScoreCalculator.kt`.
+  - `TripManager.kt` (`NonCancellable` flush, `LocationResolver` place names, summary finalized before `TripState.Ended`), `TripRecordingService.kt` (`connectedDevice|location` FGS + `PARTIAL_WAKE_LOCK`), `SensorFusionManager.kt` (calibrated bike chassis-frame G/lean projection + optional `camellia` UDP `:49155` listener via `ExternalImuPacketParser.kt` with 500ms local fallback), `DailyLeanTracker.kt` (date-keyed L/R lean + peak G persistence), `RiderScoreCalculator.kt` (4-dimension 0–100 rating).
 - **Persistence & Backup (`data/local/`, `data/repository/`, `feature/settings/`):**
-  - `MotoCortexDatabase.kt` (`motocortex.db`, Room `version = 2`, explicit `MotoCortexMigrations.MIGRATION_1_2`, `exportSchema = true` -> `app/schemas/`): `bike_profiles`, `trip_summaries`, `telemetry_samples` (FK `tripId` -> `trip_summaries.tripId` `ON DELETE CASCADE`), `dtc_codes` (seeded from `app/src/main/assets/dtc_codes.json`), `fuel_logs`, `dtc_history`, `performance_runs`, `service_records`.
-  - `BikeProfileRepository.kt`, `FuelRepository.kt`, `DiagnosticRepository.kt`, `TripRepository.kt`, `ExportManager.kt` (GPX/CSV/Text via `FileProvider`), `DataBackupManager.kt` (local SQLite backup/restore to `Downloads/`).
-  - `SensorFusionManager.kt` uses `SharedPreferences("sensor_calibration")` for calibrated mount vectors/offsets and `DailyLeanTracker` daily peaks.
+  - `MotoCortexDatabase.kt` (`motocortex.db`, Room `version = 2`, explicit `MotoCortexMigrations.MIGRATION_1_2`, `exportSchema = true` -> `app/schemas/`): `bike_profiles`, `trip_summaries`, `telemetry_samples` (FK `tripId` -> `trip_summaries.tripId` `ON DELETE CASCADE`), `dtc_codes` (seeded & synced to 185 SAE J2012 codes from `app/src/main/assets/dtc_codes.json`), `fuel_logs`, `dtc_history`, `performance_runs`, `service_records`.
+  - `BikeProfileRepository.kt`, `FuelRepository.kt`, `DiagnosticRepository.kt`, `ServiceRepository.kt`, `TripRepository.kt`, `ExportManager.kt` (GPX/CSV/Text via `FileProvider`), `DataBackupManager.kt` (local SQLite backup/restore to `Downloads/`).
+  - `SensorFusionManager.kt` uses `SharedPreferences("sensor_calibration")` for calibrated mount vectors/offsets and `DailyLeanTracker` daily peaks. `CockpitPreferences.kt` uses `SharedPreferences("cockpit_preferences")` for theme/UI/UDP settings.
 
 ---
 

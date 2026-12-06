@@ -102,7 +102,7 @@ class CockpitPreferences @Inject constructor(
      */
     fun applyDebugThemeOverride(rawTheme: String?) {
         if (rawTheme.isNullOrBlank()) return
-        val tokens = rawTheme.lowercase().split("_", ",", "+")
+        val tokens = rawTheme.lowercase().split("_", ",", "+", ":")
         var updated = _config.value
 
         HudLayout.fromId(rawTheme)?.let { updated = updated.copy(hudLayout = it) }

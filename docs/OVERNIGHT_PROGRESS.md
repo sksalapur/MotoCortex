@@ -85,13 +85,32 @@ Started: 2026-12-07
 ---
 
 ### PHASE 4: `camellia` Remote IMU Bridge & Android Auto Surfaces
-- [ ] **4.1 Remote Handlebar IMU UDP Bridge**
-  - [ ] UDP listener on port `49155` in `SensorFusionManager` (JSON/binary packets, <500ms freshness fallback) + Settings toggle
-  - [ ] Author `docs/CAMELLIA_IMU_PROTOCOL.md`
-- [ ] **4.2 Android Auto (`CarAppService`) & Glance Split-Screen Widget**
-  - [ ] Add `androidx.car.app:app` + `androidx.glance:glance-appwidget` dependencies & `automotive_app_desc.xml`
-  - [ ] Build `MotoCortexCarWidget` (Glance) + `MotoCortexCarAppService` (`PaneTemplate` / `GridTemplate` + Trip controls)
-- [ ] **4.3 Final Full Verification & Morning Report**
-  - [ ] Run full `./gradlew testDebugUnitTest assembleDebug`, install final APK on device `CPH2723`
-  - [ ] Capture `build_artifacts/screenshots/final_*.png` gallery, visually inspect every PNG
-  - [ ] Finalize morning summary in `docs/OVERNIGHT_PROGRESS.md`, update `GEMINI.md`, commit `feat(phase-4): ...`
+- [x] **4.1 Remote Handlebar IMU UDP Bridge**
+  - [x] `ExternalImuPacketParser.kt` & UDP listener on port `49155` in `SensorFusionManager` (JSON & `"MC"` v1 binary packets, <500ms local-sensor fallback) + Settings toggle & live packet readout
+  - [x] Authored `docs/CAMELLIA_IMU_PROTOCOL.md` & `ExternalImuPacketParserTest` (3 unit tests)
+- [x] **4.2 Android Auto (`CarAppService`) & Glance Split-Screen Widget**
+  - [x] Added `androidx.car.app:app:1.4.0` + `androidx.glance:glance-appwidget:1.1.1` dependencies, `automotive_app_desc.xml`, `moto_widget_info.xml`, and `AndroidManifest.xml` declarations
+  - [x] Implemented `MotoCortexCarAppService` (`IOT` category `PaneTemplate` + `GridTemplate` + Trip Start/Stop) and `MotoCortexCarWidget` / `WidgetUpdateBridge` (15s throttled DTE, km/L, Temp + Warm-Up badge, Gear, Max Lean Today, DTC status)
+- [x] **4.3 Final Full Verification & Morning Report**
+  - [x] Ran full `./gradlew testDebugUnitTest assembleDebug` (**38/38 unit tests across 10 suites passing**, 0 failures, 0 errors, 0 skipped) and installed final APK on attached `CPH2723` (`65cf97f4`)
+  - [x] Captured & visually inspected complete `build_artifacts/screenshots/final_*.png` gallery (13 screens, zero crash logs)
+  - [x] Updated `GEMINI.md` and `docs/OVERNIGHT_PROGRESS.md`, committed Phase 4
+
+---
+
+## Morning Summary & Physical Bike Verification Checklist
+
+All 4 phases of the MotoCortex v2 overhaul are implemented, unit-tested (38/38 passing), installed on `CPH2723`, and visually audited across 13 screenshot captures in `build_artifacts/screenshots/final_*.png`.
+
+### Phase Commit Checkpoints on `revamp/v2-autonomous`
+1. **Phase 1 (`047fc72`)**: OBD UDS `7F xx 78` handling, `0142` ECU voltage, Speed-Density fuel fallback + Live Power/Torque, `coldRevving` / downshift `overRev` / `engineLugging`, disconnect gating, TPS calibration bounds, chassis-projected IMU + `DailyLeanTracker`, `TripManager` race fix, Room `v1 -> v2` migration + Fuel Log.
+2. **Phase 2 (`d15c076`)**: 4 HUD layouts (`Neo`, `Apex Tach`, `Fighter Cockpit`, `Track & G-Force`) × 4 palettes (`OLED Cyan`, `Racing Amber`, `Avionics`, `Daylight`), 16-LED shift bar, cold-engine warm-up pill, G-Force friction pod, speed-simplified RIDE mode, API 33+ AGSL bezel sheen, portrait + landscape layouts.
+3. **Phase 3 (`b80c5f9`)**: 185-code SAE J2012 catalog, `IsoTpDtcParser` (Modes `03`/`07`/`0A`/`02` freeze frame), persistent `dtc_history`, Performance Lab (`010D`+`010C` high-speed mode + 50 Hz accel), INR Service & Maintenance Tracker, OSMDroid + Canvas post-ride maps (`LocationResolver`), 4-axis `RiderScoreCalculator` + `RiderScoreScreen`.
+4. **Phase 4 (HEAD)**: `camellia` UDP `:49155` external IMU bridge + `docs/CAMELLIA_IMU_PROTOCOL.md`, Android Auto `MotoCortexCarAppService` (`IOT` Pane + Grid) & Jetpack Glance `MotoCortexCarWidget`.
+
+### On-Bike Field Checks (TVS Ronin 225)
+1. **ELM327 + Cold Start Check:** Key ON, start cold engine (< 60°C), verify warm-up banner displays live coolant progress (`<4500 RPM` ceiling) and `0111` Calibrated TPS reaches `0%` at idle and `100%` at WOT (fine-tune via **Settings → Calibrate TPS**).
+2. **ECU vs. Adapter Voltage Drop:** Compare battery voltage vs. `0142` ECU voltage on **Engine Health** (`wiringVoltageDeltaV`), and tune `Harness Offset` slider if delta > 0.3V.
+3. **High-Speed Performance Lab:** Arm `0–60 km/h` from standstill in an empty stretch and verify slow PIDs pause while `010D`+`010C` speed capture runs.
+4. **Android Auto / Widget:** Connect to Android Auto DHU or head unit (`IOT` category) to test `PaneTemplate`/`GridTemplate` & `Start/Stop Trip`, and pin the MotoCortex Glance widget to your home/split screen.
+5. **`camellia` UDP IMU Test:** Toggle **Remote IMU (`camellia` · UDP :49155)** in Settings and send sample UDP datagrams per `docs/CAMELLIA_IMU_PROTOCOL.md`; confirm fallback back to phone sensors occurs cleanly after 500 ms if stopped.

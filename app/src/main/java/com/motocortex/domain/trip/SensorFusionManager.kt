@@ -8,15 +8,23 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.Log
 import com.motocortex.BuildConfig
+import com.motocortex.data.preferences.CockpitPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.SocketTimeoutException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -33,7 +41,8 @@ import kotlin.math.sqrt
  */
 @Singleton
 class SensorFusionManager @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val cockpitPreferences: CockpitPreferences
 ) : SensorEventListener {
 
     companion object {
@@ -78,6 +87,31 @@ class SensorFusionManager @Inject constructor(
 
     private val _isCalibrated = MutableStateFlow(prefs.getBoolean(KEY_IS_CALIBRATED, false))
     val isCalibrated: StateFlow<Boolean> = _isCalibrated.asStateFlow()
+
+    private val _externalImuStatus = MutableStateFlow(ExternalImuStatus())
+    val externalImuStatus: StateFlow<ExternalImuStatus> = _externalImuStatus.asStateFlow()
+
+    private var udpListenerJob: Job? = null
+    @Volatile
+    private var lastExternalPacketMs: Long = 0L
+    @Volatile
+    private var externalImuEnabledFlag: Boolean = false
+
+    init {
+        scope.launch {
+            cockpitPreferences.config
+                .map { it.externalImuEnabled to it.externalImuPort }
+                .distinctUntilChanged()
+                .collect { (enabled, port) ->
+                    externalImuEnabledFlag = enabled
+                    if (enabled) {
+                        startUdpBridge(port)
+                    } else {
+                        stopUdpBridge(port)
+                    }
+                }
+        }
+    }
 
     // ── Internal sensor state ────────────────────────────────────────
 
@@ -244,6 +278,12 @@ class SensorFusionManager @Inject constructor(
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     private fun processRotation(event: SensorEvent) {
+        if (externalImuEnabledFlag &&
+            (System.currentTimeMillis() - lastExternalPacketMs) < ExternalImuPacketParser.FRESHNESS_TIMEOUT_MS
+        ) {
+            return // Remote camellia IMU stream is active and fresh (<500ms)
+        }
+
         SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
         SensorManager.getOrientation(rotationMatrix, orientationAngles)
 
@@ -317,6 +357,73 @@ class SensorFusionManager @Inject constructor(
     private fun processAcceleration(event: SensorEvent) {
         linearAccel = event.values.copyOf()
         _rawAccel.value = event.values.copyOf()
+    }
+
+    private fun startUdpBridge(port: Int) {
+        udpListenerJob?.cancel()
+        _externalImuStatus.value = ExternalImuStatus(enabled = true, active = false, port = port)
+        udpListenerJob = scope.launch(Dispatchers.IO) {
+            var socket: DatagramSocket? = null
+            var pktCount = 0L
+            try {
+                socket = DatagramSocket(port).apply {
+                    reuseAddress = true
+                    soTimeout = 250
+                }
+                val buffer = ByteArray(512)
+                Log.i(TAG, "camellia UDP IMU bridge listening on port $port")
+
+                while (isActive) {
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    try {
+                        socket.receive(packet)
+                        val nowMs = System.currentTimeMillis()
+                        val sample = ExternalImuPacketParser.parse(packet.data, packet.length, nowMs)
+                        if (sample != null) {
+                            lastExternalPacketMs = nowMs
+                            pktCount++
+                            val brakingG = -sample.longG
+                            _sensorData.value = SensorData(
+                                leanAngleDeg = sample.rollDeg,
+                                brakingGForce = brakingG,
+                                longitudinalG = sample.longG,
+                                lateralG = sample.latG
+                            )
+                            _dailyPeaks.value = dailyLeanTracker.recordSample(
+                                leanAngleDeg = sample.rollDeg,
+                                brakingG = max(0f, brakingG),
+                                lateralG = sample.latG
+                            )
+                            _externalImuStatus.value = ExternalImuStatus(
+                                enabled = true,
+                                active = true,
+                                packetCount = pktCount,
+                                lastPacketAtMs = nowMs,
+                                port = port
+                            )
+                        }
+                    } catch (_: SocketTimeoutException) {
+                        val ageMs = System.currentTimeMillis() - lastExternalPacketMs
+                        if (_externalImuStatus.value.active && ageMs >= ExternalImuPacketParser.FRESHNESS_TIMEOUT_MS) {
+                            _externalImuStatus.value = _externalImuStatus.value.copy(active = false)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "UDP IMU listener stopped on port $port: ${e.message}")
+            } finally {
+                try {
+                    socket?.close()
+                } catch (_: Exception) { }
+            }
+        }
+    }
+
+    private fun stopUdpBridge(port: Int) {
+        udpListenerJob?.cancel()
+        udpListenerJob = null
+        lastExternalPacketMs = 0L
+        _externalImuStatus.value = ExternalImuStatus(enabled = false, active = false, port = port)
     }
 
     // ── Vector Geometry Helpers ──────────────────────────────────────

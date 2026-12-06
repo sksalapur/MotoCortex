@@ -12,6 +12,7 @@ import com.motocortex.data.preferences.CockpitUiConfig
 import com.motocortex.data.repository.BikeProfileRepository
 import com.motocortex.data.repository.FuelRepository
 import com.motocortex.domain.trip.DailyPeaks
+import com.motocortex.domain.trip.ExternalImuStatus
 import com.motocortex.domain.trip.SensorFusionManager
 import com.motocortex.ui.theme.HudLayout
 import com.motocortex.ui.theme.HudPalette
@@ -44,6 +45,7 @@ class SettingsViewModel @Inject constructor(
     val connectionState: StateFlow<ConnectionState> = elm327Service.connectionState
     val telemetryState: StateFlow<TelemetryState> = elm327Service.telemetryState
     val dailyPeaks: StateFlow<DailyPeaks> = sensorFusionManager.dailyPeaks
+    val externalImuStatus: StateFlow<ExternalImuStatus> = sensorFusionManager.externalImuStatus
     val uiConfig: StateFlow<CockpitUiConfig> = cockpitPreferences.config
 
     private val _voltageOffset = MutableStateFlow(0.3f)
@@ -68,6 +70,7 @@ class SettingsViewModel @Inject constructor(
     fun setShowGForcePod(show: Boolean) = cockpitPreferences.setShowGForcePod(show)
     fun setRideModeEnabled(enabled: Boolean) = cockpitPreferences.setRideModeEnabled(enabled)
     fun setPowerUnitKw(useKw: Boolean) = cockpitPreferences.setPowerUnitKw(useKw)
+    fun setExternalImuEnabled(enabled: Boolean) = cockpitPreferences.setExternalImuEnabled(enabled)
 
     fun switchProfile(profileId: String) {
         viewModelScope.launch {
