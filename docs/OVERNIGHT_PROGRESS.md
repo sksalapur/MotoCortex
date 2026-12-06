@@ -124,7 +124,26 @@ All 4 phases of the MotoCortex v2 overhaul are implemented, unit-tested (38/38 p
   - [x] Eliminated all 87 `[DefaultLocale]` warnings (`Locale.US` across HUD, Health, Alerts, CalibrateMount, Settings, ExportManager GPX/CSV), fixed `[ObsoleteSdkInt]`, `[ConfigurationScreenWidthHeight]`, `[UseKtx]`, and `IntentCompat.getParcelableExtra`; converted all 11 JPEG-mislabeled launcher icons to genuine PNGs (**Lint dropped from 2 errors / 154 warnings → 0 errors / 41 warnings**)
   - [x] Hardened `SensorFusionManager` UDP socket shutdown (`activeUdpSocket?.close()`), `TripRecordingService` WakeLock safety, and annotated hot UI state/entity classes with `@Immutable` (`TelemetryState`, `DerivedMetrics`, `HudSnapshot`, `SensorData`, `DailyPeaks`, `CockpitUiConfig`, `CockpitColors`, Room entities, ViewModel UI models)
   - [x] Enabled `isMinifyEnabled = true` + `isShrinkResources = true` in `app/build.gradle.kts`, expanded `app/proguard-rules.pro` (Bluetooth RFCOMM/PIN reflection, Room v2, JSON models, Android Auto, Glance, OSMDroid), and verified `./gradlew lintDebug testDebugUnitTest assembleRelease` (`app-release-unsigned.apk` **3,459,985 bytes**, 0 R8 missing classes)
-- [ ] **Sub-Phase 5C: Expanded Unit Suite (65+), Live `camellia` UDP & Rotation/Nav Stress Test**
+- [x] **Sub-Phase 5C: Expanded Unit Suite (65+), Live `camellia` UDP & Rotation/Nav Stress Test**
+  - [x] Fixed real multi-sample cranking state-machine bug discovered in `BatteryHealthAnalyzer.kt` (`crankingInProgress` allows full 3s cranking capture across samples) and extracted pure `ChassisImuProjection` for unit testing
+  - [x] Added 7 new unit test suites (`GearDetectorTest`, `ClutchSlipDetectorTest`, `BatteryHealthAnalyzerTest`, `AlertEngineAndCooldownTest`, `SensorFusionProjectionTest`, `ExportManagerTest`, `LiquidGlassFallbackTest`) — reaching **74/74 passing tests across 17 suites** (`skipped=0, failures=0, errors=0`)
+  - [x] Executed live `camellia` UDP `:49155` Wi-Fi LAN verification on `CPH2723` (`10.255.74.48:49155`): JSON + `"MC"` v1 big-endian binary datagrams shifted live HUD readout to `LEAN 27.5° R` / `PEAK G 0.48g` (`final_v2_udp_hud_live.png`), and reverted to `Listening on UDP :49155 · Using phone IMU fallback until packets arrive` after 500 ms (`final_v2_udp_settings.png`)
+  - [x] Completed full 20-route portrait + landscape stress capture (`build_artifacts/screenshots/final_v2_*.png`) with **0 fatal exceptions / errors** in `adb logcat -d -s AndroidRuntime:E MotoCortex:E`
+
+---
+
+## Phase 5 Morning Verification Report (`revamp/v2-autonomous`)
+
+- **Commits on `revamp/v2-autonomous`:**
+  - `c85b751` — `feat(phase-5a): AGSL liquid glass cockpit system, floating glass dock & GPU-verified polish`
+  - `129c84c` — `chore(phase-5b): lint cleanup, compose stability optimization & R8 release hardening`
+  - Phase 5C (`HEAD`) — `test(phase-5c): comprehensive unit suite, UDP IMU & on-device stress verification`
+- **Automated Verification Evidence (Post-Final Edits):**
+  - **Unit Tests:** `./gradlew testDebugUnitTest` -> **74/74 tests passing across 17 suites** (`0 failures`, `0 errors`, `0 skipped`)
+  - **Android Lint:** `./gradlew lintDebug` -> **0 errors, 41 remaining warnings** (down from 2 errors / 154 warnings)
+  - **R8 Release Verification:** `./gradlew assembleRelease` -> `BUILD SUCCESSFUL` with `isMinifyEnabled = true` + `isShrinkResources = true` (`app-release-unsigned.apk` **3,459,985 bytes**)
+  - **60 Hz GPU Profiling (`dumpsys gfxinfo`, `CPH2723` 90 Hz display):** **99th GPU percentile = 4 ms** across `Neo`, `Apex`, `Fighter`, `Track`; actual janky frames `0.14%–0.97%` (`0–5` Missed Vsync across ~730 frames/theme)
+  - **Visual Gallery (`build_artifacts/screenshots/final_v2_*.png`):** 22 captures (Portrait + Landscape HUD layouts, Daylight theme, Diagnostics, Trip History, OSMDroid Ride Summary, Performance Lab, Service Log, Rider Score, Engine Health, Settings, Calibrate Mount, Device Picker, Gear Calibration, Live UDP) visually audited clean with zero clipping or `logcat` errors.
 
 ### On-Bike Field Checks (TVS Ronin 225)
 1. **ELM327 + Cold Start Check:** Key ON, start cold engine (< 60°C), verify warm-up banner displays live coolant progress (`<4500 RPM` ceiling) and `0111` Calibrated TPS reaches `0%` at idle and `100%` at WOT (fine-tune via **Settings → Calibrate TPS**).

@@ -33,6 +33,7 @@ class BatteryHealthAnalyzer(
     }
 
     private var wasEngineOff = true
+    private var crankingInProgress = false
     private var crankingStartMs: Long = 0L
     private var crankingMinVoltage: Double = Double.MAX_VALUE
     private var crankingTestComplete = false
@@ -59,6 +60,7 @@ class BatteryHealthAnalyzer(
 
     fun reset() {
         wasEngineOff = true
+        crankingInProgress = false
         crankingStartMs = 0L
         crankingMinVoltage = Double.MAX_VALUE
         crankingTestComplete = false
@@ -73,19 +75,21 @@ class BatteryHealthAnalyzer(
 
         if (rpm < 100.0) {
             wasEngineOff = true
+            crankingInProgress = false
             crankingStartMs = 0L
             crankingMinVoltage = Double.MAX_VALUE
             return
         }
 
-        if (wasEngineOff && rpm > RPM_ENGINE_RUNNING) {
-            if (crankingStartMs == 0L) {
-                crankingStartMs = timestampMs
-                logDebug("Cranking test started")
-            }
-
+        if (!crankingInProgress && wasEngineOff && rpm > RPM_ENGINE_RUNNING) {
+            crankingInProgress = true
             wasEngineOff = false
+            crankingStartMs = timestampMs
+            crankingMinVoltage = voltage
+            logDebug("Cranking test started")
+        }
 
+        if (crankingInProgress) {
             if (voltage < crankingMinVoltage) {
                 crankingMinVoltage = voltage
             }
@@ -106,6 +110,7 @@ class BatteryHealthAnalyzer(
                     voltageOffset = voltageOffsetV
                 )
                 crankingTestComplete = true
+                crankingInProgress = false
 
                 logInfo("Cranking test: min=${crankingMinVoltage}V, adjusted=${adjustedVoltage}V -> $verdict")
             }

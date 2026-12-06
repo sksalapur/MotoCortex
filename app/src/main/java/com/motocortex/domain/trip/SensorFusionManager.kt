@@ -324,40 +324,15 @@ class SensorFusionManager @Inject constructor(
         }
 
         // 1. Gimbal-free lean angle in calibrated chassis frame
-        val upOnRight = dot(liveUpInDevice, calRightAxis)
-        val upOnUp = dot(liveUpInDevice, calUpAxis)
-        val rawCalibratedLean = Math.toDegrees(atan2(-upOnRight.toDouble(), upOnUp.toDouble())).toFloat()
+        val rawCalibratedLean = ChassisImuProjection.computeLeanDeg(liveUpInDevice, calRightAxis, calUpAxis)
         smoothedLeanDeg = LEAN_ALPHA * rawCalibratedLean + (1f - LEAN_ALPHA) * smoothedLeanDeg
 
         // 2. Transform chassis forward vector into current World frame to get heading-true road axes
-        val fwdWorldX = rotationMatrix[0] * calForwardAxis[0] +
-            rotationMatrix[1] * calForwardAxis[1] +
-            rotationMatrix[2] * calForwardAxis[2]
-        val fwdWorldY = rotationMatrix[3] * calForwardAxis[0] +
-            rotationMatrix[4] * calForwardAxis[1] +
-            rotationMatrix[5] * calForwardAxis[2]
-
-        val horizLen = sqrt(fwdWorldX * fwdWorldX + fwdWorldY * fwdWorldY)
-        val (longG, latG) = if (horizLen > 0.1f) {
-            val roadFwdX = fwdWorldX / horizLen
-            val roadFwdY = fwdWorldY / horizLen
-            // Right = Forward x Up = (fwdY, -fwdX) in ENU world plane
-            val roadRightX = roadFwdY
-            val roadRightY = -roadFwdX
-
-            val accelWorldX = rotationMatrix[0] * linearAccel[0] +
-                rotationMatrix[1] * linearAccel[1] +
-                rotationMatrix[2] * linearAccel[2]
-            val accelWorldY = rotationMatrix[3] * linearAccel[0] +
-                rotationMatrix[4] * linearAccel[1] +
-                rotationMatrix[5] * linearAccel[2]
-
-            val longProjG = (accelWorldX * roadFwdX + accelWorldY * roadFwdY) / SensorManager.GRAVITY_EARTH
-            val latProjG = (accelWorldX * roadRightX + accelWorldY * roadRightY) / SensorManager.GRAVITY_EARTH
-            longProjG to latProjG
-        } else {
-            0f to 0f
-        }
+        val (longG, latG) = ChassisImuProjection.projectRoadG(
+            rotationMatrix = rotationMatrix,
+            linearAccel = linearAccel,
+            calForwardAxis = calForwardAxis
+        )
 
         smoothedLongG = G_ALPHA * longG + (1f - G_ALPHA) * smoothedLongG
         smoothedLatG = G_ALPHA * latG + (1f - G_ALPHA) * smoothedLatG
@@ -461,8 +436,65 @@ class SensorFusionManager @Inject constructor(
 
     // ── Vector Geometry Helpers ──────────────────────────────────────
 
-    private fun deriveForwardFromUp(up: FloatArray): FloatArray {
-        // Facing rider (-Z_dev points out back toward road ahead); if mounted flat on tank, use +Y_dev
+    private fun deriveForwardFromUp(up: FloatArray): FloatArray =
+        ChassisImuProjection.deriveForwardFromUp(up)
+
+    private fun computeRightAxis(forward: FloatArray, up: FloatArray): FloatArray =
+        ChassisImuProjection.computeRightAxis(forward, up)
+
+    private fun normalizeOrDefault(v: FloatArray, fallback: FloatArray): FloatArray =
+        ChassisImuProjection.normalizeOrDefault(v, fallback)
+}
+
+/**
+ * Pure Kotlin chassis projection math for calibrated motorcycle mount geometry.
+ */
+internal object ChassisImuProjection {
+    private const val GRAVITY_MPS2 = 9.80665f
+
+    fun computeLeanDeg(
+        liveUpInDevice: FloatArray,
+        calRightAxis: FloatArray,
+        calUpAxis: FloatArray
+    ): Float {
+        val upOnRight = dot(liveUpInDevice, calRightAxis)
+        val upOnUp = dot(liveUpInDevice, calUpAxis)
+        return Math.toDegrees(atan2(-upOnRight.toDouble(), upOnUp.toDouble())).toFloat()
+    }
+
+    fun projectRoadG(
+        rotationMatrix: FloatArray,
+        linearAccel: FloatArray,
+        calForwardAxis: FloatArray
+    ): Pair<Float, Float> {
+        val fwdWorldX = rotationMatrix[0] * calForwardAxis[0] +
+            rotationMatrix[1] * calForwardAxis[1] +
+            rotationMatrix[2] * calForwardAxis[2]
+        val fwdWorldY = rotationMatrix[3] * calForwardAxis[0] +
+            rotationMatrix[4] * calForwardAxis[1] +
+            rotationMatrix[5] * calForwardAxis[2]
+
+        val horizLen = sqrt(fwdWorldX * fwdWorldX + fwdWorldY * fwdWorldY)
+        if (horizLen <= 0.1f) return 0f to 0f
+
+        val roadFwdX = fwdWorldX / horizLen
+        val roadFwdY = fwdWorldY / horizLen
+        val roadRightX = roadFwdY
+        val roadRightY = -roadFwdX
+
+        val accelWorldX = rotationMatrix[0] * linearAccel[0] +
+            rotationMatrix[1] * linearAccel[1] +
+            rotationMatrix[2] * linearAccel[2]
+        val accelWorldY = rotationMatrix[3] * linearAccel[0] +
+            rotationMatrix[4] * linearAccel[1] +
+            rotationMatrix[5] * linearAccel[2]
+
+        val longProjG = (accelWorldX * roadFwdX + accelWorldY * roadFwdY) / GRAVITY_MPS2
+        val latProjG = (accelWorldX * roadRightX + accelWorldY * roadRightY) / GRAVITY_MPS2
+        return longProjG to latProjG
+    }
+
+    fun deriveForwardFromUp(up: FloatArray): FloatArray {
         val cue = if (abs(up[2]) < 0.85f) floatArrayOf(0f, 0f, -1f) else floatArrayOf(0f, 1f, 0f)
         val dotVal = dot(cue, up)
         val proj = floatArrayOf(
@@ -473,7 +505,7 @@ class SensorFusionManager @Inject constructor(
         return normalizeOrDefault(proj, floatArrayOf(0f, 0f, -1f))
     }
 
-    private fun computeRightAxis(forward: FloatArray, up: FloatArray): FloatArray {
+    fun computeRightAxis(forward: FloatArray, up: FloatArray): FloatArray {
         val cross = floatArrayOf(
             forward[1] * up[2] - forward[2] * up[1],
             forward[2] * up[0] - forward[0] * up[2],
@@ -482,12 +514,12 @@ class SensorFusionManager @Inject constructor(
         return normalizeOrDefault(cross, floatArrayOf(1f, 0f, 0f))
     }
 
-    private fun normalizeOrDefault(v: FloatArray, fallback: FloatArray): FloatArray {
+    fun normalizeOrDefault(v: FloatArray, fallback: FloatArray): FloatArray {
         val len = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
         return if (len > 1e-4f) floatArrayOf(v[0] / len, v[1] / len, v[2] / len) else fallback
     }
 
-    private fun dot(a: FloatArray, b: FloatArray): Float =
+    fun dot(a: FloatArray, b: FloatArray): Float =
         a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 

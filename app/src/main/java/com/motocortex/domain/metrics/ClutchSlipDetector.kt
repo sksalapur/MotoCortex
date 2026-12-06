@@ -113,7 +113,9 @@ class ClutchSlipDetector {
                                    else ClutchSlipSeverity.MODERATE
                     )
                     _slipEvents.emit(event)
-                    Log.w(TAG, "Clutch slip detected: $event")
+                    try {
+                        Log.w(TAG, "Clutch slip detected: $event")
+                    } catch (_: RuntimeException) { }
                 }
             }
         } else {

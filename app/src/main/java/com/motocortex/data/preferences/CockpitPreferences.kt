@@ -132,6 +132,8 @@ class CockpitPreferences @Inject constructor(
                 updated = updated.copy(liquidGlassMode = LiquidGlassMode.OFF)
             } else if (token == "glassfull") {
                 updated = updated.copy(liquidGlassMode = LiquidGlassMode.FULL)
+            } else if (token == "camellia") {
+                updated = updated.copy(externalImuEnabled = true)
             }
         }
         _config.value = updated

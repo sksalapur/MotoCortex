@@ -53,7 +53,9 @@ class GearDetector {
         if (ratios.isEmpty()) {
             _currentGear.value = GearState.Uncalibrated
         }
-        Log.d(TAG, "Loaded calibration: $totalGears gears, ${ratios.size} ratios")
+        try {
+            Log.d(TAG, "Loaded calibration: $totalGears gears, ${ratios.size} ratios")
+        } catch (_: RuntimeException) { }
     }
 
     /**
