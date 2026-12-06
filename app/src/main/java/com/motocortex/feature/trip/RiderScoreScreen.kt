@@ -39,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.motocortex.data.local.entity.TripSummaryEntity
 import com.motocortex.ui.components.CockpitCard
 import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.theme.LiquidGlassSurface
 import com.motocortex.ui.theme.LocalCockpitColors
 import com.motocortex.ui.theme.tabular
 import java.text.SimpleDateFormat
@@ -72,7 +73,13 @@ fun RiderScoreScreen(
 
         // Composite Score + 4-Axis Breakdown Card
         item {
-            CockpitCard(modifier = Modifier.fillMaxWidth()) {
+            LiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                borderColor = colors.accent.copy(alpha = 0.40f),
+                backdropBlur = true,
+                contentPadding = PaddingValues(16.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),

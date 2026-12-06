@@ -196,10 +196,11 @@ fun TripHistoryScreen(
                         enableDismissFromStartToEnd = false,
                         enableDismissFromEndToStart = true,
                         backgroundContent = {
+                            val isSwipingLeft = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
                             val color by animateColorAsState(
-                                targetValue = if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart)
-                                    colors.danger.copy(alpha = 0.8f) else colors.surface,
-                                animationSpec = tween(200),
+                                targetValue = if (isSwipingLeft)
+                                    colors.danger.copy(alpha = 0.85f) else androidx.compose.ui.graphics.Color.Transparent,
+                                animationSpec = tween(150),
                                 label = "swipeColor"
                             )
                             Box(
@@ -210,7 +211,9 @@ fun TripHistoryScreen(
                                     .padding(end = 20.dp),
                                 contentAlignment = Alignment.CenterEnd
                             ) {
-                                Text("DELETE", color = colors.ink, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                if (isSwipingLeft) {
+                                    Text("DELETE", color = colors.ink, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                                }
                             }
                         }
                     ) {

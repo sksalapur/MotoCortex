@@ -28,7 +28,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -38,6 +40,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.motocortex.core.bluetooth.ConnectionState
+import androidx.compose.foundation.layout.PaddingValues
 import com.motocortex.ui.components.CockpitCard
 import com.motocortex.ui.components.CockpitPageHeader
 import com.motocortex.ui.components.CockpitPillButton
@@ -63,6 +67,8 @@ import com.motocortex.ui.components.CockpitSectionHeader
 import com.motocortex.ui.components.MotoIcons
 import com.motocortex.ui.theme.HudLayout
 import com.motocortex.ui.theme.HudPalette
+import com.motocortex.ui.theme.LiquidGlassMode
+import com.motocortex.ui.theme.LiquidGlassSurface
 import com.motocortex.ui.theme.LocalCockpitColors
 import com.motocortex.ui.theme.tabular
 
@@ -145,6 +151,20 @@ fun SettingsScreen(
                         text = palette.displayName,
                         selected = uiConfig.hudPalette == palette,
                         onClick = { viewModel.setHudPalette(palette) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(text = "Liquid Glass Effects", color = colors.subInk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiquidGlassMode.entries.forEach { glassMode ->
+                    CockpitPillButton(
+                        text = glassMode.displayName,
+                        selected = uiConfig.liquidGlassMode == glassMode,
+                        onClick = { viewModel.setLiquidGlassMode(glassMode) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -651,6 +671,7 @@ private fun TpsCalibrationDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LogRefuelDialog(
     currentOdometer: Double,
@@ -660,6 +681,7 @@ private fun LogRefuelDialog(
     onConfirm: (odometerKm: Double, litres: Double, isFullTank: Boolean, costInr: Double, applyVe: Boolean) -> Unit
 ) {
     val colors = LocalCockpitColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var isFullTank by remember { mutableStateOf(true) }
     var litresText by remember {
         mutableStateOf(String.format("%.2f", (tankCapacityL - remainingFuelL).coerceAtLeast(1.0)))
@@ -668,11 +690,24 @@ private fun LogRefuelDialog(
     var costText by remember { mutableStateOf("0") }
     var applyVe by remember { mutableStateOf(true) }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        title = { Text("Log Refuel", color = colors.ink, fontWeight = FontWeight.Bold) },
-        text = {
+        sheetState = sheetState,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        dragHandle = null
+    ) {
+        LiquidGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            cornerRadius = 24.dp,
+            borderColor = colors.secondary.copy(alpha = 0.5f),
+            tintColor = colors.secondary,
+            backdropBlur = true,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            Text("Log Refuel", color = colors.ink, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(modifier = Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -683,7 +718,10 @@ private fun LogRefuelDialog(
                     Switch(
                         checked = isFullTank,
                         onCheckedChange = { isFullTank = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = colors.accent)
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = colors.canvas,
+                            checkedTrackColor = colors.secondary
+                        )
                     )
                 }
                 OutlinedTextField(
@@ -691,21 +729,39 @@ private fun LogRefuelDialog(
                     onValueChange = { litresText = it },
                     label = { Text("Litres Added (L)", color = colors.dimInk) },
                     singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = colors.ink, unfocusedTextColor = colors.ink)
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.hairlineBorder,
+                        focusedTextColor = colors.ink,
+                        unfocusedTextColor = colors.ink
+                    )
                 )
                 OutlinedTextField(
                     value = odometerText,
                     onValueChange = { odometerText = it },
                     label = { Text("Odometer (km)", color = colors.dimInk) },
                     singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = colors.ink, unfocusedTextColor = colors.ink)
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.hairlineBorder,
+                        focusedTextColor = colors.ink,
+                        unfocusedTextColor = colors.ink
+                    )
                 )
                 OutlinedTextField(
                     value = costText,
                     onValueChange = { costText = it },
                     label = { Text("Cost (INR)", color = colors.dimInk) },
                     singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = colors.ink, unfocusedTextColor = colors.ink)
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.hairlineBorder,
+                        focusedTextColor = colors.ink,
+                        unfocusedTextColor = colors.ink
+                    )
                 )
                 if (isFullTank) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -718,26 +774,27 @@ private fun LogRefuelDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val litres = litresText.toDoubleOrNull() ?: 0.0
-                    val odo = odometerText.toDoubleOrNull() ?: currentOdometer
-                    val cost = costText.toDoubleOrNull() ?: 0.0
-                    onConfirm(odo, litres, isFullTank, cost, applyVe)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = colors.secondary, contentColor = colors.canvas)
-            ) {
-                Text("Save Fill", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = colors.dimInk)
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("Cancel", color = colors.subInk, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = {
+                        val litres = litresText.toDoubleOrNull() ?: 0.0
+                        val odo = odometerText.toDoubleOrNull() ?: currentOdometer
+                        val cost = costText.toDoubleOrNull() ?: 0.0
+                        onConfirm(odo, litres, isFullTank, cost, applyVe)
+                    },
+                    modifier = Modifier.weight(1.4f),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.secondary, contentColor = colors.canvas),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Save Fill", fontWeight = FontWeight.Bold)
+                }
             }
         }
-    )
+    }
 }
 
 private fun countPids(json: String): Int {

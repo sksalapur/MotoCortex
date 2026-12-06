@@ -34,6 +34,7 @@ import com.motocortex.feature.hud.HudSnapshot
 import com.motocortex.feature.hud.overlays.GForceFrictionPod
 import com.motocortex.ui.components.bezelGlassSheen
 import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.liquidGlass
 import com.motocortex.ui.theme.tabular
 
 /**
@@ -104,7 +105,7 @@ fun NeoHudTheme(
                     modifier = Modifier
                         .weight(1.1f)
                         .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -117,7 +118,8 @@ fun NeoHudTheme(
                             value = speedText,
                             unit = "km/h",
                             valueColor = if (snapshot.speedKmh != null) colors.ink else colors.dimInk,
-                            valueSize = 30.sp,
+                            valueSize = 24.sp,
+                            verticalPadding = 3.dp,
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                         HudMetricTile(
@@ -125,7 +127,8 @@ fun NeoHudTheme(
                             value = tempText,
                             unit = if (snapshot.derived.isColdEngine) "cold" else "°C",
                             valueColor = tempColor,
-                            valueSize = 28.sp,
+                            valueSize = 24.sp,
+                            verticalPadding = 3.dp,
                             modifier = Modifier.weight(0.9f).fillMaxHeight()
                         )
                     }
@@ -141,7 +144,8 @@ fun NeoHudTheme(
                                 value = mileageText,
                                 unit = "km/L",
                                 valueColor = mileageColor,
-                                valueSize = 24.sp,
+                                valueSize = 22.sp,
+                                verticalPadding = 3.dp,
                                 modifier = Modifier.weight(1f).fillMaxHeight()
                             )
                             HudMetricTile(
@@ -149,7 +153,8 @@ fun NeoHudTheme(
                                 value = dteText,
                                 unit = dteLabel,
                                 valueColor = if (snapshot.dteKm != null && snapshot.dteKm!! < 35.0) colors.danger else colors.ink,
-                                valueSize = 24.sp,
+                                valueSize = 22.sp,
+                                verticalPadding = 3.dp,
                                 modifier = Modifier.weight(1f).fillMaxHeight()
                             )
                         }
@@ -157,13 +162,11 @@ fun NeoHudTheme(
                 }
 
                 if (snapshot.config.showGForcePod && !snapshot.isRideModeSimplified) {
-                    Surface(
+                    Box(
                         modifier = Modifier
                             .weight(0.75f)
-                            .fillMaxHeight(),
-                        color = colors.surface,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, colors.hairlineBorder)
+                            .fillMaxHeight()
+                            .liquidGlass(cornerRadius = 14.dp)
                     ) {
                         GForceFrictionPod(
                             sensorData = snapshot.sensorData,
@@ -271,17 +274,15 @@ private fun NeoRpmHeroCard(
         ((rpm / maxScaleRpm) * segments).toInt().coerceIn(0, segments)
     } else 0
 
-    Surface(
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .liquidGlass(cornerRadius = 16.dp, tintColor = rpmColor)
             .bezelGlassSheen(
                 tiltDeg = snapshot.sensorData.leanAngleDeg,
                 tintColor = rpmColor,
                 isDaylight = colors.isDaylight
-            ),
-        color = colors.surface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, colors.hairlineBorder)
+            )
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 12.dp),
@@ -350,10 +351,13 @@ private fun NeoRpmHeroCard(
                     is GearState.Neutral -> colors.secondary
                     else -> colors.dimInk
                 }
-                Surface(
-                    color = gearAccent.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.5.dp, gearAccent.copy(alpha = 0.55f))
+                Box(
+                    modifier = Modifier.liquidGlass(
+                        cornerRadius = 12.dp,
+                        borderColor = gearAccent.copy(alpha = 0.55f),
+                        tintColor = gearAccent,
+                        surfaceAlpha = if (colors.isDaylight) 0.90f else 0.24f
+                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = if (compact) 14.dp else 18.dp, vertical = 4.dp),

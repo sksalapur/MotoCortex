@@ -44,6 +44,7 @@ import com.motocortex.domain.performance.PerformancePhase
 import com.motocortex.domain.performance.PerformanceRunType
 import com.motocortex.ui.components.CockpitCard
 import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.theme.LiquidGlassSurface
 import com.motocortex.ui.theme.LocalCockpitColors
 import com.motocortex.ui.theme.tabular
 import java.text.SimpleDateFormat
@@ -139,13 +140,16 @@ fun PerformanceLabScreen(
 
         // Live Chrono Stage Card
         item {
-            CockpitCard(
+            LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
                 borderColor = if (phase is PerformancePhase.Running || phase is PerformancePhase.ReadyToBrake) {
                     colors.accent
                 } else {
                     colors.hairlineBorder
-                }
+                },
+                backdropBlur = true,
+                contentPadding = PaddingValues(16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.motocortex.domain.trip.DailyPeaks
 import com.motocortex.domain.trip.SensorData
 import com.motocortex.ui.components.bezelGlassSheen
+import com.motocortex.ui.theme.LiquidGlassSurface
 import com.motocortex.ui.theme.LocalCockpitColors
 import com.motocortex.ui.theme.tabular
 import kotlin.math.abs
@@ -65,11 +66,9 @@ fun GForceFrictionPod(
     }
 
     if (compact) {
-        Surface(
+        LiquidGlassSurface(
             modifier = modifier.fillMaxWidth(),
-            color = colors.surface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, colors.hairlineBorder)
+            cornerRadius = 14.dp
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

@@ -16,6 +16,7 @@ import com.motocortex.domain.trip.ExternalImuStatus
 import com.motocortex.domain.trip.SensorFusionManager
 import com.motocortex.ui.theme.HudLayout
 import com.motocortex.ui.theme.HudPalette
+import com.motocortex.ui.theme.LiquidGlassMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -71,6 +72,7 @@ class SettingsViewModel @Inject constructor(
     fun setRideModeEnabled(enabled: Boolean) = cockpitPreferences.setRideModeEnabled(enabled)
     fun setPowerUnitKw(useKw: Boolean) = cockpitPreferences.setPowerUnitKw(useKw)
     fun setExternalImuEnabled(enabled: Boolean) = cockpitPreferences.setExternalImuEnabled(enabled)
+    fun setLiquidGlassMode(mode: LiquidGlassMode) = cockpitPreferences.setLiquidGlassMode(mode)
 
     fun switchProfile(profileId: String) {
         viewModelScope.launch {

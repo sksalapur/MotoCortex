@@ -63,7 +63,9 @@ import com.motocortex.ui.components.CockpitPillButton
 import com.motocortex.ui.components.MotoIcons
 import com.motocortex.ui.theme.HudLayout
 import com.motocortex.ui.theme.HudPalette
+import com.motocortex.ui.theme.LiquidGlassMode
 import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.liquidGlass
 import com.motocortex.ui.theme.tabular
 
 /**
@@ -205,6 +207,7 @@ fun HudScreen(
             onDismiss = { showCockpitSwitcher = false },
             onSelectLayout = viewModel::setHudLayout,
             onSelectPalette = viewModel::setHudPalette,
+            onSelectGlassMode = viewModel::setLiquidGlassMode,
             onToggleShiftLight = viewModel::setShiftLightEnabled,
             onToggleGForce = viewModel::setShowGForcePod,
             onToggleRideMode = viewModel::setRideModeEnabled
@@ -232,24 +235,20 @@ private fun TopStatusBar(
         ConnectionPill(state = connectionState, onClick = onStatusClick)
 
         // Quick Theme / Palette switcher pill
-        Surface(
-            modifier = Modifier.clickable { onLayoutClick() },
-            color = colors.surface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, colors.hairlineBorder)
+        Row(
+            modifier = Modifier
+                .liquidGlass(cornerRadius = 14.dp)
+                .clickable { onLayoutClick() }
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (rideSimplified) "RIDE • $layoutLabel" else layoutLabel,
-                    color = colors.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
+            Text(
+                text = if (rideSimplified) "RIDE • $layoutLabel" else layoutLabel,
+                color = colors.accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
         }
 
         // Voltage badge
@@ -306,34 +305,34 @@ private fun ConnectionPill(
         a
     } else 1f
 
-    Surface(
+    Row(
         modifier = Modifier
             .alpha(animatedAlpha)
-            .clickable { onClick() },
-        color = color.copy(alpha = 0.14f),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.45f))
+            .liquidGlass(
+                cornerRadius = 14.dp,
+                borderColor = color.copy(alpha = 0.55f),
+                tintColor = color,
+                surfaceAlpha = if (colors.isDaylight) 0.90f else 0.24f
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(color)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = text,
-                color = color,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.6.sp,
-                maxLines = 1
-            )
-        }
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = text,
+            color = color,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.6.sp,
+            maxLines = 1
+        )
     }
 }
 
@@ -355,46 +354,47 @@ private fun TripRecordingStrip(recording: TripState.Recording) {
         label = "dotAlpha"
     )
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = colors.danger.copy(alpha = 0.12f),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.4f))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                cornerRadius = 10.dp,
+                borderColor = colors.danger.copy(alpha = 0.48f),
+                tintColor = colors.danger,
+                surfaceAlpha = if (colors.isDaylight) 0.88f else 0.22f
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .alpha(dotAlpha)
-                        .background(colors.danger)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("REC", color = colors.danger, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = timeStr,
-                    color = colors.ink,
-                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold).tabular()
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "${String.format("%.1f", recording.distanceKm)} km",
-                    color = colors.subInk,
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold).tabular()
-                )
-                Text(
-                    text = "${String.format("%.2f", recording.currentFuelL)} L",
-                    color = colors.subInk,
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold).tabular()
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .alpha(dotAlpha)
+                    .background(colors.danger)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("REC", color = colors.danger, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = timeStr,
+                color = colors.ink,
+                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold).tabular()
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "${String.format("%.1f", recording.distanceKm)} km",
+                color = colors.subInk,
+                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold).tabular()
+            )
+            Text(
+                text = "${String.format("%.2f", recording.currentFuelL)} L",
+                color = colors.subInk,
+                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold).tabular()
+            )
         }
     }
 }
@@ -418,29 +418,24 @@ private fun BottomActionBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
+        Row(
             modifier = Modifier
                 .weight(1f)
-                .clickable { onNavigateToHealth() },
-            color = colors.surface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, colors.hairlineBorder)
+                .liquidGlass(cornerRadius = 14.dp)
+                .clickable { onNavigateToHealth() }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MiniChip("LOAD", snapshot.telemetry.engineLoadPct?.let { "${it.toInt()}%" } ?: "--")
-                MiniChip("IAT", snapshot.telemetry.intakeAirTempC?.let { "${it.toInt()}°" } ?: "--")
-                if (snapshot.config.hudLayout == HudLayout.TRACK_GFORCE) {
-                    val pwrStr = if (snapshot.hasActiveStream && snapshot.derived.powerKw > 0.05) {
-                        String.format("%.1fkW", snapshot.derived.powerKw)
-                    } else "--"
-                    MiniChip("PWR", pwrStr)
-                } else {
-                    MiniChip("MAX L/R", "${snapshot.dailyPeaks.maxLeftLeanDeg.toInt()}°/${snapshot.dailyPeaks.maxRightLeanDeg.toInt()}°")
-                }
+            MiniChip("LOAD", snapshot.telemetry.engineLoadPct?.let { "${it.toInt()}%" } ?: "--")
+            MiniChip("IAT", snapshot.telemetry.intakeAirTempC?.let { "${it.toInt()}°" } ?: "--")
+            if (snapshot.config.hudLayout == HudLayout.TRACK_GFORCE) {
+                val pwrStr = if (snapshot.hasActiveStream && snapshot.derived.powerKw > 0.05) {
+                    String.format("%.1fkW", snapshot.derived.powerKw)
+                } else "--"
+                MiniChip("PWR", pwrStr)
+            } else {
+                MiniChip("MAX L/R", "${snapshot.dailyPeaks.maxLeftLeanDeg.toInt()}°/${snapshot.dailyPeaks.maxRightLeanDeg.toInt()}°")
             }
         }
 
@@ -493,6 +488,7 @@ private fun HudCockpitSwitcherDialog(
     onDismiss: () -> Unit,
     onSelectLayout: (HudLayout) -> Unit,
     onSelectPalette: (HudPalette) -> Unit,
+    onSelectGlassMode: (LiquidGlassMode) -> Unit,
     onToggleShiftLight: (Boolean) -> Unit,
     onToggleGForce: (Boolean) -> Unit,
     onToggleRideMode: (Boolean) -> Unit
@@ -505,7 +501,7 @@ private fun HudCockpitSwitcherDialog(
             Text("Cockpit Configuration", color = colors.ink, fontWeight = FontWeight.Bold)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("HUD LAYOUT", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     HudLayout.entries.forEach { layout ->
@@ -524,6 +520,18 @@ private fun HudCockpitSwitcherDialog(
                             text = palette.displayName,
                             selected = config.hudPalette == palette,
                             onClick = { onSelectPalette(palette) }
+                        )
+                    }
+                }
+
+                Text("LIQUID GLASS EFFECTS", color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LiquidGlassMode.entries.forEach { mode ->
+                        CockpitPillButton(
+                            text = mode.displayName,
+                            selected = config.liquidGlassMode == mode,
+                            onClick = { onSelectGlassMode(mode) },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }

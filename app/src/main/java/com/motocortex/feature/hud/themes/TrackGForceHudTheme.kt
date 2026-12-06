@@ -32,6 +32,7 @@ import com.motocortex.feature.hud.HudSnapshot
 import com.motocortex.feature.hud.overlays.GForceFrictionPod
 import com.motocortex.ui.components.bezelGlassSheen
 import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.liquidGlass
 import com.motocortex.ui.theme.tabular
 import kotlin.math.abs
 
@@ -59,13 +60,11 @@ fun TrackGForceHudTheme(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
+                Box(
                     modifier = Modifier
                         .weight(0.75f)
-                        .fillMaxHeight(),
-                    color = colors.surface,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, colors.hairlineBorder)
+                        .fillMaxHeight()
+                        .liquidGlass(cornerRadius = 16.dp)
                 ) {
                     GForceFrictionPod(
                         sensorData = snapshot.sensorData,
@@ -125,13 +124,11 @@ fun TrackGForceHudTheme(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Surface(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    color = colors.surface,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, colors.hairlineBorder)
+                        .weight(1f)
+                        .liquidGlass(cornerRadius = 18.dp)
                 ) {
                     GForceFrictionPod(
                         sensorData = snapshot.sensorData,
@@ -159,17 +156,14 @@ private fun TrackHeaderStrip(
     compact: Boolean
 ) {
     val colors = LocalCockpitColors.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = colors.surface,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, colors.hairlineBorder)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(cornerRadius = 14.dp)
+            .padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
             Column {
                 Text("SPEED", color = colors.dimInk, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Text(
@@ -194,7 +188,6 @@ private fun TrackHeaderStrip(
                     style = TextStyle(fontSize = if (compact) 20.sp else 26.sp, fontWeight = FontWeight.Black).tabular()
                 )
             }
-        }
     }
 }
 
@@ -207,15 +200,14 @@ private fun LeanWingGauge(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalCockpitColors.current
-    Surface(
-        modifier = modifier.bezelGlassSheen(
-            tiltDeg = leanAngleDeg,
-            tintColor = colors.accent,
-            isDaylight = colors.isDaylight
-        ),
-        color = colors.surface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, colors.hairlineBorder)
+    Box(
+        modifier = modifier
+            .liquidGlass(cornerRadius = 16.dp)
+            .bezelGlassSheen(
+                tiltDeg = leanAngleDeg,
+                tintColor = colors.accent,
+                isDaylight = colors.isDaylight
+            )
     ) {
         Box(
             modifier = Modifier
@@ -335,26 +327,21 @@ private fun DailyPeaksRow(
             valueSize = if (compact) 16.sp else 22.sp,
             modifier = Modifier.weight(1f).fillMaxHeight()
         )
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .clickable { onResetDailyPeaks() },
-            color = colors.surface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, colors.hairlineBorder)
+                .liquidGlass(cornerRadius = 14.dp, tintColor = colors.warn)
+                .clickable { onResetDailyPeaks() }
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier.padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "RESET",
-                    color = colors.warn,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.8.sp
-                )
-            }
+            Text(
+                text = "RESET",
+                color = colors.warn,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.8.sp
+            )
         }
     }
 }
@@ -401,24 +388,21 @@ private fun DailyPeaksGrid2x2(
                 color = colors.warn,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
-            Surface(
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .liquidGlass(cornerRadius = 12.dp, tintColor = colors.warn)
                     .clickable { onResetDailyPeaks() },
-                color = colors.surface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, colors.hairlineBorder)
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "RESET",
-                        color = colors.warn,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.8.sp
-                    )
-                }
+                Text(
+                    text = "RESET",
+                    color = colors.warn,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.8.sp
+                )
             }
         }
     }
@@ -432,23 +416,18 @@ private fun CompactPeakTile(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalCockpitColors.current
-    Surface(
-        modifier = modifier,
-        color = colors.surface,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, colors.hairlineBorder)
+    Column(
+        modifier = modifier
+            .liquidGlass(cornerRadius = 12.dp, tintColor = color)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(text = label, color = colors.dimInk, fontSize = 8.sp, fontWeight = FontWeight.Bold, lineHeight = 9.sp)
-            Text(
-                text = value,
-                color = color,
-                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Black, lineHeight = 16.sp).tabular()
-            )
-        }
+        Text(text = label, color = colors.dimInk, fontSize = 8.sp, fontWeight = FontWeight.Bold, lineHeight = 9.sp)
+        Text(
+            text = value,
+            color = color,
+            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Black, lineHeight = 16.sp).tabular()
+        )
     }
 }

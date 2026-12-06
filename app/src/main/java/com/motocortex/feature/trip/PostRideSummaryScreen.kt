@@ -49,6 +49,7 @@ import com.motocortex.data.local.entity.TelemetrySampleEntity
 import com.motocortex.domain.trip.RiderScoreBreakdown
 import com.motocortex.ui.components.CockpitCard
 import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.theme.LiquidGlassBox
 import com.motocortex.ui.theme.LocalCockpitColors
 import com.motocortex.ui.theme.tabular
 import org.osmdroid.config.Configuration
@@ -172,22 +173,47 @@ fun PostRideSummaryScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             if (gpsPoints.size >= 2) {
-                if (useOsmMap && isOnline) {
-                    OsmRouteMap(
-                        points = gpsPoints,
-                        lineColorArgb = colors.accent.toArgb(),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(195.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                ) {
+                    if (useOsmMap && isOnline) {
+                        OsmRouteMap(
+                            points = gpsPoints,
+                            lineColorArgb = colors.accent.toArgb(),
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        GpsTraceCanvas(
+                            points = gpsPoints,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    // Floating Liquid Glass Stat Bar anchored above the map bottom edge
+                    LiquidGlassBox(
                         modifier = Modifier
+                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .height(190.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                    )
-                } else {
-                    GpsTraceCanvas(
-                        points = gpsPoints,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(180.dp)
-                    )
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        cornerRadius = 14.dp,
+                        borderColor = colors.accent.copy(alpha = 0.45f),
+                        backdropBlur = true
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MapOverlayStat("DIST", "%.1f km".format(trip.totalDistanceKm))
+                            MapOverlayStat("AVG", "%.0f km/h".format(trip.averageSpeedKmh))
+                            MapOverlayStat("MAX LEAN", "%.1f°".format(trip.maxLeanAngleDeg))
+                        }
+                    }
                 }
             } else {
                 Box(
@@ -444,6 +470,19 @@ private fun OsmRouteMap(
             mapView.onDetach()
         }
     )
+}
+
+@Composable
+private fun MapOverlayStat(label: String, value: String) {
+    val colors = LocalCockpitColors.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = label, color = colors.subInk, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Text(
+            text = value,
+            color = colors.ink,
+            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold).tabular()
+        )
+    }
 }
 
 @Composable

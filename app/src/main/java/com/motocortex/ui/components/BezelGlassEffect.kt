@@ -3,12 +3,16 @@ package com.motocortex.ui.components
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.lerp
+import com.motocortex.ui.theme.LiquidGlassMode
+import com.motocortex.ui.theme.LocalLiquidGlassEnv
+import androidx.compose.ui.composed
+import androidx.compose.runtime.remember
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -34,40 +38,64 @@ private const val DIAL_GLASS_AGSL = """
 """
 
 /**
- * Renders a tilt-reactive glass bezel specular sheen over gauges or elevated cards:
- * - API 33+: executes an AGSL [RuntimeShader] driven by live IMU tilt (`tiltDeg`).
- * - API 26-32: cleanly degrades to an equivalent tilted [Brush.linearGradient].
+ * Renders a tilt-reactive glass bezel specular sheen over gauges or elevated cards
+ * with cached [RuntimeShader] / [Brush] instances inside [drawWithCache] (zero per-frame allocs).
  */
 fun Modifier.bezelGlassSheen(
     tiltDeg: Float,
     tintColor: Color,
     isDaylight: Boolean
-): Modifier = drawWithContent {
-    drawContent()
+): Modifier = composed {
+    val glassEnv = LocalLiquidGlassEnv.current
+    if (glassEnv.effectiveMode == LiquidGlassMode.OFF) {
+        return@composed this
+    }
+
+    val cachedShader = remember(glassEnv.effectiveMode) {
+        if (glassEnv.effectiveMode == LiquidGlassMode.FULL && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                RuntimeShader(DIAL_GLASS_AGSL)
+            } catch (_: Throwable) {
+                null
+            }
+        } else {
+            null
+        }
+    }
+
     val tiltRad = Math.toRadians(tiltDeg.coerceIn(-45f, 45f).toDouble()).toFloat()
     val sheenColor = lerp(Color.White, tintColor, 0.25f)
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val shader = RuntimeShader(DIAL_GLASS_AGSL).apply {
-            setFloatUniform("uSize", size.width, size.height)
-            setFloatUniform("uTilt", tiltRad)
-            setFloatUniform("uDayness", if (isDaylight) 1f else 0f)
-            setFloatUniform("uTint", sheenColor.red, sheenColor.green, sheenColor.blue, 1f)
+    this.drawWithCache {
+        val shaderBrush = cachedShader?.let { ShaderBrush(it) }
+        val fallbackBrush = if (shaderBrush == null) {
+            val dx = sin(tiltRad) * size.width * 0.35f
+            val dy = cos(tiltRad) * size.height * 0.35f
+            val alphaTop = if (isDaylight) 0.09f else 0.12f
+            Brush.linearGradient(
+                colors = listOf(
+                    sheenColor.copy(alpha = alphaTop),
+                    Color.Transparent,
+                    sheenColor.copy(alpha = alphaTop * 0.45f)
+                ),
+                start = Offset(size.width * 0.5f - dx, 0f),
+                end = Offset(size.width * 0.5f + dx, size.height + dy * 0.2f)
+            )
+        } else {
+            null
         }
-        drawRect(brush = ShaderBrush(shader))
-    } else {
-        val dx = sin(tiltRad) * size.width * 0.35f
-        val dy = cos(tiltRad) * size.height * 0.35f
-        val alphaTop = if (isDaylight) 0.09f else 0.12f
-        val brush = Brush.linearGradient(
-            colors = listOf(
-                sheenColor.copy(alpha = alphaTop),
-                Color.Transparent,
-                sheenColor.copy(alpha = alphaTop * 0.45f)
-            ),
-            start = Offset(size.width * 0.5f - dx, 0f),
-            end = Offset(size.width * 0.5f + dx, size.height + dy * 0.2f)
-        )
-        drawRect(brush = brush)
+
+        onDrawWithContent {
+            drawContent()
+            if (cachedShader != null && shaderBrush != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                cachedShader.setFloatUniform("uSize", size.width, size.height)
+                cachedShader.setFloatUniform("uTilt", tiltRad)
+                cachedShader.setFloatUniform("uDayness", if (isDaylight) 1f else 0f)
+                cachedShader.setFloatUniform("uTint", sheenColor.red, sheenColor.green, sheenColor.blue, 1f)
+                drawRect(brush = shaderBrush)
+            } else if (fallbackBrush != null) {
+                drawRect(brush = fallbackBrush)
+            }
+        }
     }
 }

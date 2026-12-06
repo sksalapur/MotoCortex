@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.sp
 import com.motocortex.domain.metrics.GearState
 import com.motocortex.domain.metrics.IgnitionState
 import com.motocortex.feature.hud.HudSnapshot
+import androidx.compose.foundation.layout.PaddingValues
 import com.motocortex.ui.theme.CockpitColors
+import com.motocortex.ui.theme.LiquidGlassSurface
 import com.motocortex.ui.theme.LocalCockpitColors
 import com.motocortex.ui.theme.tabular
 
@@ -74,14 +76,14 @@ fun HudMetricTile(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalCockpitColors.current
-    Surface(
+    LiquidGlassSurface(
         modifier = modifier,
-        color = colors.surface,
-        shape = RoundedCornerShape(cornerRadius),
-        border = BorderStroke(1.dp, borderColor ?: colors.hairlineBorder)
+        cornerRadius = cornerRadius,
+        borderColor = borderColor,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = verticalPadding)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = verticalPadding),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -143,14 +145,12 @@ fun HudThrottleStrip(
         label = "tpsCol"
     )
 
-    Surface(
+    LiquidGlassSurface(
         modifier = modifier.fillMaxWidth(),
-        color = colors.surface,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, colors.hairlineBorder)
+        cornerRadius = 14.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-            Row(
+        Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -212,7 +212,6 @@ fun HudThrottleStrip(
             }
         }
     }
-}
 
 fun formatMileageDisplay(snapshot: HudSnapshot): String {
     return when {

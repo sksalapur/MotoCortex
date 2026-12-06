@@ -186,12 +186,15 @@ class SensorFusionManager @Inject constructor(
         _dailyPeaks.value = dailyLeanTracker.reset()
     }
 
+    private var demoPulseJob: Job? = null
+
     /**
      * Debug-only helper injecting synthetic lean angle, braking/lateral G-force, and daily peaks.
      */
-    fun injectDebugDemoSensorData() {
+    fun injectDebugDemoSensorData(animatePulse: Boolean = false) {
         if (!BuildConfig.DEBUG) return
         isDemoMode = true
+        demoPulseJob?.cancel()
         _sensorData.value = SensorData(
             leanAngleDeg = 18.5f,
             brakingGForce = 0.25f,
@@ -206,6 +209,24 @@ class SensorFusionManager @Inject constructor(
             peakLateralG = 0.58f
         )
         _rawAccel.value = floatArrayOf(0.42f, -2.45f, 9.81f)
+
+        if (animatePulse) {
+            demoPulseJob = scope.launch {
+                var phase = 0.0
+                while (isActive) {
+                    phase += 0.12
+                    val lean = (kotlin.math.sin(phase) * 24.0).toFloat()
+                    val longG = (kotlin.math.cos(phase * 0.7) * 0.35).toFloat()
+                    _sensorData.value = SensorData(
+                        leanAngleDeg = lean,
+                        brakingGForce = -longG,
+                        longitudinalG = longG,
+                        lateralG = (lean / 40f).coerceIn(-0.9f, 0.9f)
+                    )
+                    delay(16L)
+                }
+            }
+        }
     }
 
     // ── Calibration ──────────────────────────────────────────────────

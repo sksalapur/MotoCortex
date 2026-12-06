@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.motocortex.ui.theme.HudLayout
 import com.motocortex.ui.theme.HudPalette
+import com.motocortex.ui.theme.LiquidGlassMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +20,8 @@ data class CockpitUiConfig(
     val rideModeEnabled: Boolean = false,
     val powerUnitKw: Boolean = true,
     val externalImuEnabled: Boolean = false,
-    val externalImuPort: Int = 49155
+    val externalImuPort: Int = 49155,
+    val liquidGlassMode: LiquidGlassMode = LiquidGlassMode.FULL
 )
 
 /**
@@ -39,6 +41,7 @@ class CockpitPreferences @Inject constructor(
         private const val KEY_RIDE_MODE = "ride_mode_enabled"
         private const val KEY_POWER_KW = "power_unit_kw"
         private const val KEY_EXTERNAL_IMU = "external_imu_enabled"
+        private const val KEY_LIQUID_GLASS = "liquid_glass_mode"
     }
 
     private val prefs: SharedPreferences =
@@ -56,7 +59,10 @@ class CockpitPreferences @Inject constructor(
             showGForcePod = prefs.getBoolean(KEY_GFORCE_POD, true),
             rideModeEnabled = prefs.getBoolean(KEY_RIDE_MODE, false),
             powerUnitKw = prefs.getBoolean(KEY_POWER_KW, true),
-            externalImuEnabled = prefs.getBoolean(KEY_EXTERNAL_IMU, false)
+            externalImuEnabled = prefs.getBoolean(KEY_EXTERNAL_IMU, false),
+            liquidGlassMode = LiquidGlassMode.fromId(
+                prefs.getString(KEY_LIQUID_GLASS, LiquidGlassMode.FULL.id)
+            ) ?: LiquidGlassMode.FULL
         )
     }
 
@@ -95,6 +101,11 @@ class CockpitPreferences @Inject constructor(
         _config.value = _config.value.copy(externalImuEnabled = enabled)
     }
 
+    fun setLiquidGlassMode(mode: LiquidGlassMode) {
+        prefs.edit().putString(KEY_LIQUID_GLASS, mode.id).apply()
+        _config.value = _config.value.copy(liquidGlassMode = mode)
+    }
+
     /**
      * Applies debug intent extra (`debug_hud_theme`) cleanly without overwriting disk defaults.
      * Supports single layout IDs ("neo", "apex", "fighter", "track"), palette IDs ("daylight",
@@ -113,6 +124,13 @@ class CockpitPreferences @Inject constructor(
             HudPalette.fromId(token)?.let { updated = updated.copy(hudPalette = it) }
             if (token == "ridemode" || token == "ride") {
                 updated = updated.copy(rideModeEnabled = true)
+            }
+            if (token == "glasslite" || token == "lite") {
+                updated = updated.copy(liquidGlassMode = LiquidGlassMode.LITE)
+            } else if (token == "glassoff" || token == "noglass") {
+                updated = updated.copy(liquidGlassMode = LiquidGlassMode.OFF)
+            } else if (token == "glassfull") {
+                updated = updated.copy(liquidGlassMode = LiquidGlassMode.FULL)
             }
         }
         _config.value = updated

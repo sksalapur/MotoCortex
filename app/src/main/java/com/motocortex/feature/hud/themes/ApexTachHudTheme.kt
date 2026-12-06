@@ -37,6 +37,7 @@ import com.motocortex.feature.hud.HudSnapshot
 import com.motocortex.feature.hud.overlays.GForceFrictionPod
 import com.motocortex.ui.components.bezelGlassSheen
 import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.liquidGlass
 import com.motocortex.ui.theme.tabular
 import kotlin.math.cos
 import kotlin.math.sin
@@ -228,15 +229,14 @@ private fun SupersportTachDial(
     )
     val rpmColor = rpmZoneColor(snapshot.rpm, snapshot.derived.shiftRpm, snapshot.derived.redlineRpm, colors)
 
-    Surface(
-        modifier = modifier.bezelGlassSheen(
-            tiltDeg = snapshot.sensorData.leanAngleDeg,
-            tintColor = rpmColor,
-            isDaylight = colors.isDaylight
-        ),
-        color = colors.surface,
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, colors.hairlineBorder)
+    Box(
+        modifier = modifier
+            .liquidGlass(cornerRadius = 22.dp, tintColor = rpmColor)
+            .bezelGlassSheen(
+                tiltDeg = snapshot.sensorData.leanAngleDeg,
+                tintColor = rpmColor,
+                isDaylight = colors.isDaylight
+            )
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -317,10 +317,13 @@ private fun SupersportTachDial(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val gearText = formatGearBadge(snapshot.gearState)
                 val gearColor = if (snapshot.gearState is GearState.Gear) colors.accent else colors.subInk
-                Surface(
-                    color = gearColor.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, gearColor.copy(alpha = 0.5f))
+                Box(
+                    modifier = Modifier.liquidGlass(
+                        cornerRadius = 8.dp,
+                        borderColor = gearColor.copy(alpha = 0.55f),
+                        tintColor = gearColor,
+                        surfaceAlpha = if (colors.isDaylight) 0.90f else 0.24f
+                    )
                 ) {
                     Text(
                         text = "GEAR $gearText",

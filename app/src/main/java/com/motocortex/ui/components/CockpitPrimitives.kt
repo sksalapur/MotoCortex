@@ -3,6 +3,7 @@ package com.motocortex.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,10 +32,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.motocortex.ui.theme.LiquidGlassSurface
 import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.liquidGlass
 
 /**
- * Elevated carbon/OLED card with 1dp hairline border and crisp motorsport proportions.
+ * Elevated frosted liquid-glass card with SDF bevel rim, subtle specular highlight,
+ * and crisp unblurred interior content.
  */
 @Composable
 fun CockpitCard(
@@ -45,18 +49,14 @@ fun CockpitCard(
     contentPadding: PaddingValues = PaddingValues(14.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = LocalCockpitColors.current
-    Surface(
+    LiquidGlassSurface(
         modifier = modifier,
-        color = backgroundColor ?: colors.surface,
-        shape = RoundedCornerShape(cornerRadius),
-        border = BorderStroke(1.dp, borderColor ?: colors.hairlineBorder)
-    ) {
-        Column(
-            modifier = Modifier.padding(contentPadding),
-            content = content
-        )
-    }
+        cornerRadius = cornerRadius,
+        borderColor = borderColor,
+        tintColor = backgroundColor,
+        contentPadding = contentPadding,
+        content = content
+    )
 }
 
 @Composable
@@ -154,37 +154,36 @@ fun CockpitPillButton(
 ) {
     val colors = LocalCockpitColors.current
     val resolvedAccent = accent ?: colors.accent
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) resolvedAccent.copy(alpha = 0.18f) else colors.surface,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) resolvedAccent else colors.hairlineBorder
-        )
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) resolvedAccent else colors.subInk,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            Text(
-                text = text,
-                color = if (selected) resolvedAccent else colors.ink,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                maxLines = 1
+    Row(
+        modifier = modifier
+            .liquidGlass(
+                cornerRadius = 12.dp,
+                borderColor = if (selected) resolvedAccent else colors.hairlineBorder,
+                tintColor = if (selected) resolvedAccent else colors.accent,
+                surfaceAlpha = if (selected) {
+                    if (colors.isDaylight) 0.94f else 0.34f
+                } else null
             )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) resolvedAccent else colors.subInk,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
         }
+        Text(
+            text = text,
+            color = if (selected) resolvedAccent else colors.ink,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }

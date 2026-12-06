@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.motocortex.feature.hud.HudSnapshot
 import com.motocortex.feature.hud.overlays.GForceFrictionPod
 import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.liquidGlass
 import com.motocortex.ui.theme.tabular
 import kotlin.math.abs
 
@@ -77,37 +78,39 @@ fun FighterCockpitHudTheme(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        AvionicsReadoutBox("RPM", rpmText, rpmZoneColor(snapshot.rpm, snapshot.derived.shiftRpm, snapshot.derived.redlineRpm, colors), Modifier.weight(1f))
-                        AvionicsReadoutBox("ECT", tempText, coolantZoneColor(snapshot.coolantTempC, snapshot.derived.warmUpTempC, colors), Modifier.weight(1f))
+                        AvionicsReadoutBox("RPM", rpmText, rpmZoneColor(snapshot.rpm, snapshot.derived.shiftRpm, snapshot.derived.redlineRpm, colors), Modifier.weight(1f), compact = true)
+                        AvionicsReadoutBox("ECT", tempText, coolantZoneColor(snapshot.coolantTempC, snapshot.derived.warmUpTempC, colors), Modifier.weight(1f), compact = true)
                         if (!snapshot.isRideModeSimplified) {
-                            AvionicsReadoutBox("KM/L", mileageText, colors.secondary, Modifier.weight(1f))
+                            AvionicsReadoutBox("KM/L", mileageText, colors.secondary, Modifier.weight(1f), compact = true)
                         }
                     }
 
-                    PowerThrustBars(snapshot = snapshot, onTogglePowerUnit = onTogglePowerUnit)
+                    PowerThrustBars(snapshot = snapshot, onTogglePowerUnit = onTogglePowerUnit, compact = true)
 
                     if (!snapshot.isRideModeSimplified) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             AvionicsReadoutBox(
                                 "MAX L/R",
                                 "${snapshot.dailyPeaks.maxLeftLeanDeg.toInt()}°/${snapshot.dailyPeaks.maxRightLeanDeg.toInt()}°",
                                 colors.coldIce,
-                                Modifier.weight(1f)
+                                Modifier.weight(1f),
+                                compact = true
                             )
                             AvionicsReadoutBox(
                                 "PEAK G",
                                 String.format("%.2fg", maxOf(snapshot.dailyPeaks.peakBrakingG, snapshot.dailyPeaks.peakLateralG)),
                                 colors.warn,
-                                Modifier.weight(1f)
+                                Modifier.weight(1f),
+                                compact = true
                             )
                         }
                     }
@@ -173,11 +176,11 @@ private fun ArtificialHorizonHud(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalCockpitColors.current
-    Surface(
-        modifier = modifier,
-        color = colors.surface,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
+    Box(
+        modifier = modifier.liquidGlass(
+            cornerRadius = 10.dp,
+            borderColor = colors.accent.copy(alpha = 0.45f)
+        )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -275,53 +278,54 @@ private fun ArtificialHorizonHud(
 @Composable
 private fun PowerThrustBars(
     snapshot: HudSnapshot,
-    onTogglePowerUnit: () -> Unit
+    onTogglePowerUnit: () -> Unit,
+    compact: Boolean = false
 ) {
     val colors = LocalCockpitColors.current
     val pwrFrac = if (snapshot.hasActiveStream) (snapshot.derived.powerKw / 16.0).coerceIn(0.0, 1.0).toFloat() else 0f
     val trqFrac = if (snapshot.hasActiveStream) (snapshot.derived.torqueNm / 22.0).coerceIn(0.0, 1.0).toFloat() else 0f
 
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onTogglePowerUnit() },
-        color = colors.surface,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, colors.hairlineBorder)
+            .liquidGlass(cornerRadius = 10.dp)
+            .clickable { onTogglePowerUnit() }
+            .padding(horizontal = 12.dp, vertical = if (compact) 5.dp else 9.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            AvionicsBarRow(
-                label = if (snapshot.config.powerUnitKw) "POWER (kW)" else "POWER (HP)",
-                valueText = if (!snapshot.hasActiveStream || snapshot.derived.powerKw <= 0.05) "--"
-                else if (snapshot.config.powerUnitKw) String.format("%.1f kW", snapshot.derived.powerKw)
-                else String.format("%.1f HP", snapshot.derived.powerHp),
-                fraction = pwrFrac,
-                color = colors.accent
-            )
-            AvionicsBarRow(
-                label = "TORQUE",
-                valueText = if (!snapshot.hasActiveStream || snapshot.derived.torqueNm <= 0.1) "--"
-                else String.format("%.1f Nm", snapshot.derived.torqueNm),
-                fraction = trqFrac,
-                color = colors.secondary
-            )
-        }
+        AvionicsBarRow(
+            label = if (snapshot.config.powerUnitKw) "POWER (kW)" else "POWER (HP)",
+            valueText = if (!snapshot.hasActiveStream || snapshot.derived.powerKw <= 0.05) "--"
+            else if (snapshot.config.powerUnitKw) String.format("%.1f kW", snapshot.derived.powerKw)
+            else String.format("%.1f HP", snapshot.derived.powerHp),
+            fraction = pwrFrac,
+            color = colors.accent,
+            compact = compact
+        )
+        AvionicsBarRow(
+            label = "TORQUE",
+            valueText = if (!snapshot.hasActiveStream || snapshot.derived.torqueNm <= 0.1) "--"
+            else String.format("%.1f Nm", snapshot.derived.torqueNm),
+            fraction = trqFrac,
+            color = colors.secondary,
+            compact = compact
+        )
     }
 }
 
 @Composable
-private fun AvionicsBarRow(label: String, valueText: String, fraction: Float, color: Color) {
+private fun AvionicsBarRow(label: String, valueText: String, fraction: Float, color: Color, compact: Boolean = false) {
     val colors = LocalCockpitColors.current
     Column {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(text = label, color = colors.subInk, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text(text = valueText, color = color, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Black).tabular())
+            Text(text = label, color = colors.subInk, fontSize = if (compact) 9.sp else 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(text = valueText, color = color, style = TextStyle(fontSize = if (compact) 11.sp else 12.sp, fontWeight = FontWeight.Black).tabular())
         }
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(if (compact) 2.dp else 3.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(if (compact) 4.dp else 6.dp)
                 .clip(RoundedCornerShape(3.dp))
                 .background(colors.surfaceVariant)
         ) {
@@ -337,18 +341,21 @@ private fun AvionicsBarRow(label: String, valueText: String, fraction: Float, co
 }
 
 @Composable
-private fun AvionicsReadoutBox(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+private fun AvionicsReadoutBox(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
     val colors = LocalCockpitColors.current
-    Surface(
-        modifier = modifier,
-        color = colors.surface,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, colors.hairlineBorder)
+    Column(
+        modifier = modifier
+            .liquidGlass(cornerRadius = 8.dp)
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 4.dp else 7.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-            Text(text = label, color = colors.dimInk, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(text = value, color = color, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Black).tabular(), maxLines = 1)
-        }
+        Text(text = label, color = colors.dimInk, fontSize = if (compact) 8.sp else 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
+        Spacer(modifier = Modifier.height(if (compact) 1.dp else 2.dp))
+        Text(text = value, color = color, style = TextStyle(fontSize = if (compact) 15.sp else 20.sp, fontWeight = FontWeight.Black).tabular(), maxLines = 1)
     }
 }

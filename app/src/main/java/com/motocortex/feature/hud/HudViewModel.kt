@@ -18,6 +18,7 @@ import com.motocortex.domain.trip.TripManager
 import com.motocortex.domain.trip.TripState
 import com.motocortex.ui.theme.HudLayout
 import com.motocortex.ui.theme.HudPalette
+import com.motocortex.ui.theme.LiquidGlassMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,5 +57,6 @@ class HudViewModel @Inject constructor(
     fun setShiftLightEnabled(enabled: Boolean) = cockpitPreferences.setShiftLightEnabled(enabled)
     fun setShowGForcePod(show: Boolean) = cockpitPreferences.setShowGForcePod(show)
     fun setRideModeEnabled(enabled: Boolean) = cockpitPreferences.setRideModeEnabled(enabled)
+    fun setLiquidGlassMode(mode: LiquidGlassMode) = cockpitPreferences.setLiquidGlassMode(mode)
     fun togglePowerUnit() = cockpitPreferences.setPowerUnitKw(!uiConfig.value.powerUnitKw)
 }

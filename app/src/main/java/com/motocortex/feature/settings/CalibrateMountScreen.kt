@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,38 +23,32 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.motocortex.ui.theme.DarkBackground
-import com.motocortex.ui.theme.PrimaryCyan
-import com.motocortex.ui.theme.StatusGreen
-import com.motocortex.ui.theme.StatusRed
-import com.motocortex.ui.theme.SurfaceDark
-import com.motocortex.ui.theme.TextDim
-import com.motocortex.ui.theme.TextPrimary
-import com.motocortex.ui.theme.TextSecondary
+import com.motocortex.domain.trip.CalibrationState
+import com.motocortex.ui.components.CockpitCard
+import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.theme.LiquidGlassSurface
+import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.tabular
 
 /**
- * Calibrate Phone Mount screen.
- *
- * Shows live accelerometer values, provides a CALIBRATE button
- * that records 3 seconds of orientation data to establish the
- * zero-reference for lean angle measurement.
+ * Calibrate Phone Mount screen with Liquid Glass calibration cards and active theme support.
  */
 @Composable
 fun CalibrateMountScreen(
     onComplete: () -> Unit,
     viewModel: CalibrateMountViewModel = hiltViewModel()
 ) {
+    val colors = LocalCockpitColors.current
     val rawAccel by viewModel.rawAccel.collectAsState()
     val calibrationState by viewModel.calibrationState.collectAsState()
     val isCalibrated by viewModel.isCalibrated.collectAsState()
 
-    // Start/stop sensor listening with lifecycle
     DisposableEffect(Unit) {
         viewModel.startListening()
         onDispose { viewModel.stopListening() }
@@ -62,51 +57,47 @@ fun CalibrateMountScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .background(colors.canvas)
             .padding(20.dp)
     ) {
-        // Header
-        Text(
-            text = "Calibrate Phone Mount",
-            color = TextPrimary,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold
+        CockpitPageHeader(
+            title = "Calibrate Phone Mount",
+            subtitle = "Zero-reference lean & chassis G alignment",
+            onBack = onComplete
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        // Instructions
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(SurfaceDark, RoundedCornerShape(12.dp))
-                .padding(16.dp)
+        LiquidGlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 18.dp,
+            borderColor = colors.accent.copy(alpha = 0.35f),
+            backdropBlur = true,
+            contentPadding = PaddingValues(16.dp)
         ) {
-            Column {
-                Text(
-                    text = "Instructions",
-                    color = PrimaryCyan,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "1. Place your phone on the mount in its riding position\n" +
-                            "2. Keep the bike upright and stationary\n" +
-                            "3. Tap CALIBRATE below",
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp
-                )
-            }
+            Text(
+                text = "MOUNT ALIGNMENT STEPS",
+                color = colors.accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "1. Lock your phone in its handlebar/stem riding mount\n" +
+                    "2. Hold the motorcycle upright and stationary\n" +
+                    "3. Tap CALIBRATE below for a 3-second zero capture",
+                color = colors.subInk,
+                fontSize = 13.sp,
+                lineHeight = 20.sp
+            )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-        // Live accelerometer values
         Text(
             text = "LIVE ACCELEROMETER",
-            color = TextDim,
+            color = colors.dimInk,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp
@@ -115,85 +106,88 @@ fun CalibrateMountScreen(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            AccelValue("X", rawAccel[0])
-            AccelValue("Y", rawAccel[1])
-            AccelValue("Z", rawAccel[2])
+            AccelValue("X", rawAccel[0], Modifier.weight(1f))
+            AccelValue("Y", rawAccel[1], Modifier.weight(1f))
+            AccelValue("Z", rawAccel[2], Modifier.weight(1f))
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(28.dp))
 
-        // Calibration button / status
         when (val state = calibrationState) {
-            is com.motocortex.domain.trip.CalibrationState.Idle -> {
+            is CalibrationState.Idle -> {
                 Button(
                     onClick = { viewModel.calibrate() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .height(54.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryCyan,
-                        contentColor = DarkBackground
+                        containerColor = colors.accent,
+                        contentColor = colors.canvas
                     ),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Text(
                         text = if (isCalibrated) "RECALIBRATE" else "CALIBRATE",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
 
-            is com.motocortex.domain.trip.CalibrationState.Recording -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    contentAlignment = Alignment.Center
+            is CalibrationState.Recording -> {
+                CockpitCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = colors.accent
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         CircularProgressIndicator(
-                            color = PrimaryCyan,
-                            modifier = Modifier.size(24.dp)
+                            color = colors.accent,
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.size(12.dp))
                         Text(
-                            text = "Recording… Hold still",
-                            color = PrimaryCyan,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
+                            text = "Recording 3s baseline… Hold steady",
+                            color = colors.accent,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
 
-            is com.motocortex.domain.trip.CalibrationState.Complete -> {
+            is CalibrationState.Complete -> {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(StatusGreen.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                            .padding(20.dp),
-                        contentAlignment = Alignment.Center
+                    LiquidGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 18.dp,
+                        borderColor = colors.secondary,
+                        tintColor = colors.secondary,
+                        contentPadding = PaddingValues(20.dp)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("✓", color = StatusGreen, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("OK", color = colors.secondary, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Calibrated",
-                                color = StatusGreen,
+                                text = "Mount Calibrated",
+                                color = colors.secondary,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Roll offset: ${String.format("%.1f", state.rollOffset)}°\n" +
-                                        "Pitch offset: ${String.format("%.1f", state.pitchOffset)}°",
-                                color = TextSecondary,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center,
-                                fontFamily = FontFamily.Monospace
+                                text = "Roll offset: ${String.format("%.1f", state.rollOffset)}° · Pitch offset: ${String.format("%.1f", state.pitchOffset)}°",
+                                color = colors.subInk,
+                                style = TextStyle(fontSize = 12.sp).tabular(),
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -202,9 +196,12 @@ fun CalibrateMountScreen(
 
                     Button(
                         onClick = onComplete,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = StatusGreen,
-                            contentColor = DarkBackground
+                            containerColor = colors.secondary,
+                            contentColor = colors.canvas
                         ),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -213,11 +210,11 @@ fun CalibrateMountScreen(
                 }
             }
 
-            is com.motocortex.domain.trip.CalibrationState.Error -> {
+            is CalibrationState.Error -> {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = state.message,
-                        color = StatusRed,
+                        color = colors.danger,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center
                     )
@@ -225,9 +222,10 @@ fun CalibrateMountScreen(
                     Button(
                         onClick = { viewModel.calibrate() },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = StatusRed,
-                            contentColor = TextPrimary
-                        )
+                            containerColor = colors.danger,
+                            contentColor = colors.ink
+                        ),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("Retry")
                     }
@@ -237,12 +235,12 @@ fun CalibrateMountScreen(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        // Calibration status
         if (isCalibrated) {
             Text(
-                text = "✓ Phone mount is calibrated",
-                color = StatusGreen,
+                text = "Chassis mount calibration active",
+                color = colors.secondary,
                 fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
             )
@@ -251,21 +249,24 @@ fun CalibrateMountScreen(
 }
 
 @Composable
-private fun AccelValue(axis: String, value: Float) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .background(SurfaceDark, RoundedCornerShape(8.dp))
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+private fun AccelValue(axis: String, value: Float, modifier: Modifier = Modifier) {
+    val colors = LocalCockpitColors.current
+    CockpitCard(
+        modifier = modifier,
+        cornerRadius = 12.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
     ) {
-        Text(text = axis, color = TextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Text(
-            text = String.format("%+.2f", value),
-            color = PrimaryCyan,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
-        )
-        Text(text = "m/s²", color = TextDim, fontSize = 10.sp)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(text = axis, color = colors.dimInk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = String.format("%+.2f", value),
+                color = colors.accent,
+                style = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Black).tabular()
+            )
+            Text(text = "m/s²", color = colors.dimInk, fontSize = 10.sp)
+        }
     }
 }

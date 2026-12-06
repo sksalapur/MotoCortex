@@ -106,7 +106,21 @@ All 4 phases of the MotoCortex v2 overhaul are implemented, unit-tested (38/38 p
 1. **Phase 1 (`047fc72`)**: OBD UDS `7F xx 78` handling, `0142` ECU voltage, Speed-Density fuel fallback + Live Power/Torque, `coldRevving` / downshift `overRev` / `engineLugging`, disconnect gating, TPS calibration bounds, chassis-projected IMU + `DailyLeanTracker`, `TripManager` race fix, Room `v1 -> v2` migration + Fuel Log.
 2. **Phase 2 (`d15c076`)**: 4 HUD layouts (`Neo`, `Apex Tach`, `Fighter Cockpit`, `Track & G-Force`) × 4 palettes (`OLED Cyan`, `Racing Amber`, `Avionics`, `Daylight`), 16-LED shift bar, cold-engine warm-up pill, G-Force friction pod, speed-simplified RIDE mode, API 33+ AGSL bezel sheen, portrait + landscape layouts.
 3. **Phase 3 (`b80c5f9`)**: 185-code SAE J2012 catalog, `IsoTpDtcParser` (Modes `03`/`07`/`0A`/`02` freeze frame), persistent `dtc_history`, Performance Lab (`010D`+`010C` high-speed mode + 50 Hz accel), INR Service & Maintenance Tracker, OSMDroid + Canvas post-ride maps (`LocationResolver`), 4-axis `RiderScoreCalculator` + `RiderScoreScreen`.
-4. **Phase 4 (HEAD)**: `camellia` UDP `:49155` external IMU bridge + `docs/CAMELLIA_IMU_PROTOCOL.md`, Android Auto `MotoCortexCarAppService` (`IOT` Pane + Grid) & Jetpack Glance `MotoCortexCarWidget`.
+4. **Phase 4 (`8db6fad`)**: `camellia` UDP `:49155` external IMU bridge + `docs/CAMELLIA_IMU_PROTOCOL.md`, Android Auto `MotoCortexCarAppService` (`IOT` Pane + Grid) & Jetpack Glance `MotoCortexCarWidget`.
+
+---
+
+## Phase 5 Progress (Autonomous Craft, Hardening & Verification)
+
+- [x] **Sub-Phase 5A: Liquid Glass Visual Upgrade & GPU Audit**
+  - [x] Built `ui/theme/LiquidGlass.kt`: API 33+ AGSL SDF rim refraction + chromatic dispersion (`LIQUID_GLASS_OVERLAY_AGSL` with interior fast path) + layout-cached `LiquidGlassBackdropPlate` (`RenderEffect` refraction + blur) + API 26–32 cached Fresnel `Brush` fallback + `LiquidGlassMode` (`FULL`/`LITE`/`OFF`) & RIDE mode auto-downgrade (`> 30 km/h`)
+  - [x] Upgraded `BezelGlassEffect.kt` & `CockpitPrimitives.kt` (`CockpitCard`, `CockpitPillButton`) to zero-allocation cached shaders/brushes
+  - [x] Replaced bottom bar with **Floating Liquid Glass Bottom Dock** pill in `MotoCortexNavHost.kt` (spring capsule selection, compact landscape bar)
+  - [x] Updated HUD shell/themes, `SettingsScreen` (`Liquid Glass Effects` + frosted `ModalBottomSheet` Log Refuel), `CalibrateMountScreen`, `PerformanceLabScreen`, `RiderScoreScreen`, and `PostRideSummaryScreen` floating stat pill over OSMDroid map
+  - [x] Fixed `phase5a_neo_land` & `phase5a_fighter_land` landscape spacing + `phase5a_trips` `SwipeToDismissBox` delete text bleed-through (`build_artifacts/screenshots/phase5a_*.png`)
+  - [x] Verified live 60 Hz `dumpsys gfxinfo` across `neo`/`apex`/`fighter`/`track` on `CPH2723`: **99th GPU percentile = 4ms** across all 4 themes; actual janky frames `0.14%–0.97%` at 90 Hz display refresh
+- [ ] **Sub-Phase 5B: Lint Audit, Dead Code Cleanup, Compose Stability & R8 Hardening**
+- [ ] **Sub-Phase 5C: Expanded Unit Suite (65+), Live `camellia` UDP & Rotation/Nav Stress Test**
 
 ### On-Bike Field Checks (TVS Ronin 225)
 1. **ELM327 + Cold Start Check:** Key ON, start cold engine (< 60°C), verify warm-up banner displays live coolant progress (`<4500 RPM` ceiling) and `0111` Calibrated TPS reaches `0%` at idle and `100%` at WOT (fine-tune via **Settings → Calibrate TPS**).

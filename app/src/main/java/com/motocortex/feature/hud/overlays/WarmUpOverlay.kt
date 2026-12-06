@@ -29,6 +29,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.motocortex.ui.theme.LiquidGlassSurface
 import com.motocortex.ui.theme.LocalCockpitColors
 import com.motocortex.ui.theme.tabular
 
@@ -57,58 +58,55 @@ fun WarmUpOverlay(
             .toFloat()
         val accent = if (isColdRevving) colors.warn else colors.coldIce
 
-        Surface(
+        LiquidGlassSurface(
             modifier = Modifier.fillMaxWidth(),
-            color = accent.copy(alpha = 0.14f),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))
+            cornerRadius = 12.dp,
+            borderColor = accent.copy(alpha = 0.55f),
+            tintColor = accent,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 7.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(accent)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isColdRevving) "COLD REVVING — EASE OFF" else "ENGINE WARMING UP",
-                            color = accent,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp
-                        )
-                    }
-                    Text(
-                        text = "${temp.toInt()}° / ${warmUpTargetC.toInt()}°C • <4500 RPM",
-                        color = colors.ink,
-                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold).tabular()
-                    )
-                }
-                Spacer(modifier = Modifier.height(5.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(colors.surfaceVariant)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(fraction)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .size(7.dp)
+                            .clip(CircleShape)
                             .background(accent)
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isColdRevving) "COLD REVVING — EASE OFF" else "ENGINE WARMING UP",
+                        color = accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    )
                 }
+                Text(
+                    text = "${temp.toInt()}° / ${warmUpTargetC.toInt()}°C • <4500 RPM",
+                    color = colors.ink,
+                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold).tabular()
+                )
+            }
+            Spacer(modifier = Modifier.height(5.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(colors.surfaceVariant)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(accent)
+                )
             }
         }
     }

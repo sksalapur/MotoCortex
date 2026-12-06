@@ -50,6 +50,7 @@ private val MotoCortexTypography = Typography(
 @Composable
 fun MotoCortexTheme(
     palette: HudPalette = HudPalette.OLED_CYAN,
+    liquidGlassEnv: LiquidGlassEnv = LiquidGlassEnv(),
     content: @Composable () -> Unit
 ) {
     val tokens = paletteColorsFor(palette)
@@ -87,7 +88,10 @@ fun MotoCortexTheme(
         )
     }
 
-    CompositionLocalProvider(LocalCockpitColors provides tokens) {
+    CompositionLocalProvider(
+        LocalCockpitColors provides tokens,
+        LocalLiquidGlassEnv provides liquidGlassEnv
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = MotoCortexTypography,
