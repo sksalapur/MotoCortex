@@ -45,23 +45,23 @@ Started: 2026-12-07
 ---
 
 ### PHASE 2: Motorsport OLED Cockpit Revamp, Themes & Overlays
-- [ ] **2.1 Unified Motorsport Design System**
-  - [ ] Palette tokens (`OledNight`, `RacingAmber`, `AvionicsCyan`, `DaylightHighContrast`), `tnum` typography styles, glass/carbon cards, hairline borders, vector icons
-  - [ ] Polish navigation chrome, Settings, Device Picker, Engine Health, Diagnostics, Trips, Garage/Bike Profile screens
-- [ ] **2.2 Global HUD Overlays & Cockpit Controls**
-  - [ ] Cold-Engine Warm-Up Overlay (`< warmUpTempC`) with soft-rev guidance
-  - [ ] Progressive Top-Edge Shift Light LED bar (`shiftRpm - 500` -> `shiftRpm` -> `redlineRpm`)
-  - [ ] Toggleable G-Force Friction Circle + Live Max Lean Today pod
-  - [ ] Optional speed-simplified RIDE mode toggle (`> 30 km/h`)
-  - [ ] API 33+ AGSL `RuntimeShader` gauge bezel sheen driven by `SensorFusionManager` tilt + `Brush` fallback on API 26–32
-- [ ] **2.3 4 Pluggable Compose Canvas HUD Themes (Portrait + Landscape)**
-  - [ ] Theme 1: MotoCortex Neo (Segmented RPM bar + bold gear badge + polished telemetry grid)
-  - [ ] Theme 2: Apex Tach (Supersport curved tach arc + giant centered gear/speed + side pods)
-  - [ ] Theme 3: Fighter Cockpit (Avionics HUD frame + artificial horizon + kW/HP/Nm bars)
-  - [ ] Theme 4: Track & G-Force Pro (Hero Friction Circle + Lean Wing Gauge + Max Lean L/R)
-- [ ] **2.4 Phase 2 Visual Audit & Checkpoint**
-  - [ ] Update `debug_demo_mode` & capture all 4 HUD themes (portrait + landscape), Daylight palette, Settings, Engine Health
-  - [ ] Self-inspect every PNG, fix defects, commit `feat(phase-2): ...`
+- [x] **2.1 Unified Motorsport Design System**
+  - [x] Palette tokens (`OLED_CYAN`, `RACING_AMBER`, `AVIONICS_GREEN`, `DAYLIGHT`), `tnum` tabular styles, glass/carbon `CockpitCard`s, hairline borders, crisp `MotoIcons` vector set
+  - [x] Polished navigation bar, Settings (`Cockpit & Garage`), Device Picker, Engine Health, Diagnostics, Trips, Profile Setup presets
+- [x] **2.2 Global HUD Overlays & Cockpit Controls**
+  - [x] Cold-Engine Warm-Up Overlay (`< warmUpTempC`) with `<4500 RPM` ceiling advice & cold-rev escalation
+  - [x] Progressive 16-LED Top-Edge Shift Light bar (`shiftRpm - 500` -> `shiftRpm` -> `redlineRpm`)
+  - [x] Toggleable G-Force Friction Circle + Live Max Lean Today pod with trail & reset
+  - [x] Optional speed-simplified RIDE mode toggle (`> 30 km/h`)
+  - [x] API 33+ AGSL `RuntimeShader` gauge bezel glass sheen driven by `SensorFusionManager` tilt + `Brush` fallback on API 26–32
+- [x] **2.3 4 Pluggable Compose Canvas HUD Themes (Portrait + Landscape)**
+  - [x] Theme 1: `NeoHudTheme` (Segmented RPM bar + bold gear badge + polished telemetry grid)
+  - [x] Theme 2: `ApexTachHudTheme` (Supersport 240° curved tach arc + giant centered gear/speed + side pods)
+  - [x] Theme 3: `FighterCockpitHudTheme` (Avionics HUD reticle + artificial horizon + kW/HP/Nm thrust bars)
+  - [x] Theme 4: `TrackGForceHudTheme` (Hero Friction Circle + Lean Wing Gauge + Max Lean L/R + Peak Brake G)
+- [x] **2.4 Phase 2 Visual Audit & Checkpoint**
+  - [x] Captured & self-inspected all 4 themes in Portrait & Landscape, Daylight High-Contrast, Shift Light, Warm-Up, Settings, and Engine Health; fixed landscape density, switch contrast, and bezel sheen subtly
+  - [x] Commit `feat(phase-2): motorsport OLED cockpit, 4 pluggable HUD themes, AGSL bezel & overlays`
 
 ---
 

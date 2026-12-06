@@ -38,10 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.motocortex.core.model.AlertEvent
 import com.motocortex.domain.alerts.AlertEngine
 import com.motocortex.domain.alerts.AlertPriority
-import com.motocortex.ui.theme.StatusAmber
-import com.motocortex.ui.theme.StatusGreen
-import com.motocortex.ui.theme.StatusRed
-import com.motocortex.ui.theme.TextPrimary
+import com.motocortex.ui.theme.LocalCockpitColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -121,28 +118,29 @@ fun AlertBanner(
 
 @Composable
 private fun CriticalBanner(alert: AlertEvent, onDismiss: () -> Unit) {
+    val colors = LocalCockpitColors.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(StatusRed, RoundedCornerShape(8.dp))
+            .background(colors.danger, RoundedCornerShape(8.dp))
             .clickable { onDismiss() }
             .padding(12.dp)
     ) {
         Column {
             Text(
-                text = "⚠ ${alert.title}",
-                color = TextPrimary,
+                text = "! ${alert.title}",
+                color = colors.ink,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = alert.message,
-                color = TextPrimary.copy(alpha = 0.9f),
+                color = colors.ink.copy(alpha = 0.9f),
                 fontSize = 12.sp
             )
             Text(
                 text = "Tap to dismiss",
-                color = TextPrimary.copy(alpha = 0.5f),
+                color = colors.ink.copy(alpha = 0.6f),
                 fontSize = 10.sp
             )
         }
@@ -151,10 +149,11 @@ private fun CriticalBanner(alert: AlertEvent, onDismiss: () -> Unit) {
 
 @Composable
 private fun AdvisoryPill(alert: AlertEvent) {
+    val colors = LocalCockpitColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(StatusAmber.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+            .background(colors.warn.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -162,19 +161,19 @@ private fun AdvisoryPill(alert: AlertEvent) {
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(StatusAmber)
+                .background(colors.warn)
         )
         Spacer(modifier = Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = alert.title,
-                color = StatusAmber,
+                color = colors.warn,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = alert.message,
-                color = StatusAmber.copy(alpha = 0.8f),
+                color = colors.warn.copy(alpha = 0.85f),
                 fontSize = 11.sp,
                 maxLines = 2
             )
@@ -184,23 +183,24 @@ private fun AdvisoryPill(alert: AlertEvent) {
 
 @Composable
 private fun InfoBadge(alert: AlertEvent) {
+    val colors = LocalCockpitColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(StatusGreen.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+            .background(colors.secondary.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "✓",
-            color = StatusGreen,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(colors.secondary)
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = alert.title,
-            color = StatusGreen,
+            color = colors.secondary,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold
         )

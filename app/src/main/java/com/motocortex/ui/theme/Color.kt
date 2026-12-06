@@ -3,38 +3,29 @@ package com.motocortex.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * MotoCortex color palette.
- *
- * Designed for high-contrast dark riding mode — maximum legibility
- * on a phone mount under sunlight, minimum OLED burn-in.
+ * Baseline MotoCortex OLED color tokens preserved for backward compatibility while
+ * theme-aware components migrate to [LocalCockpitColors].
  */
+val DarkBackground = Color(0xFF050608)
+val SurfaceDark = Color(0xFF101318)
+val SurfaceVariantDark = Color(0xFF171C24)
 
-// Backgrounds
-val DarkBackground = Color(0xFF0A0A0A)
-val SurfaceDark = Color(0xFF1A1A1A)
-val SurfaceVariantDark = Color(0xFF2A2A2A)
-
-// Primary accent — electric cyan for key metrics
 val PrimaryCyan = Color(0xFF00E5FF)
-val PrimaryCyanDim = Color(0xFF007A8A)
+val PrimaryCyanDim = Color(0xFF006D7D)
 
-// Status colors
-val StatusGreen = Color(0xFF00E676)     // Live / Healthy
-val StatusAmber = Color(0xFFFFAB00)     // Warning / Stale
-val StatusRed = Color(0xFFFF1744)       // Critical / Error
+val StatusGreen = Color(0xFF34D399)
+val StatusAmber = Color(0xFFFFAB00)
+val StatusRed = Color(0xFFFF3B4A)
 
-// RPM gauge color zones (from Prompt 4 spec)
-val RpmCold = Color(0xFF4FC3F7)         // Cool blue — cold/idle (<2000)
-val RpmOptimal = Color(0xFF66BB6A)      // Green — optimal (2000–6000)
-val RpmHigh = Color(0xFFFFA726)         // Amber — high (6000–8000)
-val RpmRedline = Color(0xFFEF5350)      // Red — near redline (>8000)
+val RpmCold = Color(0xFF38BDF8)
+val RpmOptimal = Color(0xFF34D399)
+val RpmHigh = Color(0xFFFFAB00)
+val RpmRedline = Color(0xFFFF3B4A)
 
-// Coolant temp color zones
-val CoolantCold = Color(0xFF4FC3F7)     // Blue — cold (<60°C)
-val CoolantNormal = Color(0xFF66BB6A)   // Green — normal (60–100°C)
-val CoolantHot = Color(0xFFEF5350)      // Red — overheating (>100°C)
+val CoolantCold = Color(0xFF38BDF8)
+val CoolantNormal = Color(0xFF34D399)
+val CoolantHot = Color(0xFFFF3B4A)
 
-// Text
-val TextPrimary = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFFB0B0B0)
-val TextDim = Color(0xFF666666)
+val TextPrimary = Color(0xFFF3F7FA)
+val TextSecondary = Color(0xFF9BA9B8)
+val TextDim = Color(0xFF5D6C7D)

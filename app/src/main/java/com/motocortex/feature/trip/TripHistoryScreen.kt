@@ -42,15 +42,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.motocortex.data.local.entity.TripSummaryEntity
-import com.motocortex.ui.theme.DarkBackground
-import com.motocortex.ui.theme.PrimaryCyan
-import com.motocortex.ui.theme.StatusAmber
-import com.motocortex.ui.theme.StatusGreen
-import com.motocortex.ui.theme.StatusRed
-import com.motocortex.ui.theme.SurfaceDark
-import com.motocortex.ui.theme.TextDim
-import com.motocortex.ui.theme.TextPrimary
-import com.motocortex.ui.theme.TextSecondary
+import com.motocortex.ui.components.CockpitCard
+import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.components.MotoIcons
+import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.tabular
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.TextStyle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,21 +64,21 @@ fun TripHistoryScreen(
     onNavigateToSummary: (tripId: String) -> Unit,
     viewModel: TripHistoryViewModel = hiltViewModel()
 ) {
+    val colors = LocalCockpitColors.current
     val trips by viewModel.trips.collectAsState()
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
-    // Confirmation dialog
     if (pendingDeleteId != null) {
         AlertDialog(
             onDismissRequest = { pendingDeleteId = null },
-            containerColor = SurfaceDark,
+            containerColor = colors.surface,
             title = {
-                Text("Delete Trip?", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text("Delete Trip?", color = colors.ink, fontWeight = FontWeight.Bold)
             },
             text = {
                 Text(
                     "This will permanently delete this trip and all its telemetry data.",
-                    color = TextSecondary
+                    color = colors.subInk
                 )
             },
             confirmButton = {
@@ -89,14 +87,14 @@ fun TripHistoryScreen(
                         viewModel.deleteTrip(pendingDeleteId!!)
                         pendingDeleteId = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = StatusRed)
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.danger)
                 ) {
-                    Text("Delete", color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text("Delete", color = colors.ink, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteId = null }) {
-                    Text("Cancel", color = PrimaryCyan)
+                    Text("Cancel", color = colors.accent)
                 }
             }
         )
@@ -105,40 +103,15 @@ fun TripHistoryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .background(colors.canvas)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Trip History",
-                color = TextPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
-            )
-            if (trips.isNotEmpty()) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "${trips.size} ride${if (trips.size == 1) "" else "s"}",
-                        color = TextDim,
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        text = "← swipe to delete",
-                        color = TextDim.copy(alpha = 0.5f),
-                        fontSize = 10.sp
-                    )
-                }
-            }
-        }
+        CockpitPageHeader(
+            title = "Trip History",
+            subtitle = if (trips.isNotEmpty()) "${trips.size} ride${if (trips.size == 1) "" else "s"} • swipe left to delete" else "Recorded GPS + OBD rides"
+        )
 
         if (trips.isEmpty()) {
-            // Empty state
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -146,19 +119,24 @@ fun TripHistoryScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("🏍️", fontSize = 64.sp, textAlign = TextAlign.Center)
+                    Icon(
+                        imageVector = MotoIcons.TripsRoute,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(56.dp)
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = "No trips recorded yet",
-                        color = TextPrimary,
+                        color = colors.ink,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Start your first ride!",
-                        color = TextDim,
+                        text = "Start your first ride from the HUD!",
+                        color = colors.dimInk,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center
                     )
@@ -166,13 +144,9 @@ fun TripHistoryScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item { Spacer(modifier = Modifier.height(4.dp)) }
-
                 items(
                     items = trips,
                     key = { it.tripId }
@@ -182,7 +156,7 @@ fun TripHistoryScreen(
                             if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
                                 pendingDeleteId = trip.tripId
                             }
-                            false // Don't auto-dismiss; wait for confirmation
+                            false
                         }
                     )
 
@@ -193,7 +167,7 @@ fun TripHistoryScreen(
                         backgroundContent = {
                             val color by animateColorAsState(
                                 targetValue = if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart)
-                                    StatusRed.copy(alpha = 0.8f) else SurfaceDark,
+                                    colors.danger.copy(alpha = 0.8f) else colors.surface,
                                 animationSpec = tween(200),
                                 label = "swipeColor"
                             )
@@ -205,7 +179,7 @@ fun TripHistoryScreen(
                                     .padding(end = 20.dp),
                                 contentAlignment = Alignment.CenterEnd
                             ) {
-                                Text("🗑️", fontSize = 24.sp)
+                                Text("DELETE", color = colors.ink, fontSize = 12.sp, fontWeight = FontWeight.Black)
                             }
                         }
                     ) {
@@ -222,23 +196,22 @@ fun TripHistoryScreen(
     }
 }
 
-// ── Trip Card ────────────────────────────────────────────────────────
-
 @Composable
 private fun TripHistoryCard(
     trip: TripSummaryEntity,
     onClick: () -> Unit
 ) {
+    val colors = LocalCockpitColors.current
     val dateFormat = SimpleDateFormat("MMM dd, yyyy  HH:mm", Locale.getDefault())
-    val durationMs = trip.endTimestamp - trip.startTimestamp
+    val durationMs = (trip.endTimestamp - trip.startTimestamp).coerceAtLeast(0L)
     val hours = (durationMs / 3_600_000).toInt()
     val minutes = ((durationMs % 3_600_000) / 60_000).toInt()
     val durationStr = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
 
     val aggressionColor = when {
-        trip.riderAggressionScore <= 30f -> StatusGreen
-        trip.riderAggressionScore <= 60f -> StatusAmber
-        else -> StatusRed
+        trip.riderAggressionScore <= 30f -> colors.secondary
+        trip.riderAggressionScore <= 60f -> colors.warn
+        else -> colors.danger
     }
     val aggressionLabel = when {
         trip.riderAggressionScore <= 30f -> "Eco"
@@ -246,72 +219,69 @@ private fun TripHistoryCard(
         else -> "Sport"
     }
 
-    Row(
+    CockpitCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(SurfaceDark)
             .clickable(onClick = onClick)
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = dateFormat.format(Date(trip.startTimestamp)),
-                color = TextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Stats row
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TripStatChip("${String.format("%.1f", trip.totalDistanceKm)} km")
-                TripStatChip(durationStr)
-                TripStatChip("${String.format("%.1f", trip.averageMileageKmL)} km/L")
-            }
-        }
-
-        // Aggression score badge
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(start = 8.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(aggressionColor.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = String.format("%.0f", trip.riderAggressionScore),
+                    text = dateFormat.format(Date(trip.startTimestamp)),
+                    color = colors.ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TripStatChip("${String.format("%.1f", trip.totalDistanceKm)} km")
+                    TripStatChip(durationStr)
+                    TripStatChip("${String.format("%.1f", trip.averageMileageKmL)} km/L")
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(start = 8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(aggressionColor.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = String.format("%.0f", trip.riderAggressionScore),
+                        color = aggressionColor,
+                        style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Black).tabular()
+                    )
+                }
+                Text(
+                    text = aggressionLabel,
                     color = aggressionColor,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
-            Text(
-                text = aggressionLabel,
-                color = aggressionColor,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold
-            )
         }
     }
 }
 
 @Composable
 private fun TripStatChip(value: String) {
+    val colors = LocalCockpitColors.current
     Text(
         text = value,
-        color = TextSecondary,
-        fontSize = 12.sp,
-        fontFamily = FontFamily.Monospace,
+        color = colors.subInk,
+        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold).tabular(),
         modifier = Modifier
-            .background(DarkBackground, RoundedCornerShape(6.dp))
+            .background(colors.surfaceVariant, RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp)
     )
 }

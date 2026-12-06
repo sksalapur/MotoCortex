@@ -98,7 +98,11 @@ fun ProfileSetupWizard(
             label = "wizardStep"
         ) { step ->
             when (step) {
-                1 -> StepBikeName(bikeName, viewModel::updateBikeName)
+                1 -> StepBikeName(
+                    value = bikeName,
+                    onValueChange = viewModel::updateBikeName,
+                    onApplyPreset = viewModel::applyPreset
+                )
                 2 -> StepTankCapacity(tankCapacity, viewModel::updateTankCapacity)
                 3 -> StepGearCount(gearCount, viewModel::updateGearCount)
                 4 -> StepDiscovery(discoveryState)
@@ -195,7 +199,11 @@ private fun StepIndicator(currentStep: Int, totalSteps: Int) {
 // ═══════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun StepBikeName(value: String, onValueChange: (String) -> Unit) {
+private fun StepBikeName(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onApplyPreset: (String, Double, Int, Double, Int, Int) -> Unit
+) {
     Column {
         Text(
             text = "What's your bike?",
@@ -205,11 +213,29 @@ private fun StepBikeName(value: String, onValueChange: (String) -> Unit) {
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Enter the make and model of your motorcycle",
+            text = "Pick a quick preset or enter any motorcycle make and model",
             color = TextSecondary,
             fontSize = 13.sp
         )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = { onApplyPreset("TVS Ronin 225", 14.0, 5, 225.9, 6000, 8500) },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = SurfaceDark, contentColor = PrimaryCyan),
+                shape = RoundedCornerShape(10.dp)
+            ) { Text("TVS Ronin", fontSize = 12.sp) }
+            Button(
+                onClick = { onApplyPreset("Suzuki V-Strom SX 250", 12.0, 6, 249.0, 7200, 9500) },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = SurfaceDark, contentColor = PrimaryCyan),
+                shape = RoundedCornerShape(10.dp)
+            ) { Text("V-Strom 250", fontSize = 12.sp) }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,

@@ -48,17 +48,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.motocortex.core.bluetooth.ConnectionState
 import com.motocortex.data.local.entity.DtcEntity
 import com.motocortex.data.repository.ActiveDtc
-import com.motocortex.ui.theme.DarkBackground
-import com.motocortex.ui.theme.PrimaryCyan
-import com.motocortex.ui.theme.PrimaryCyanDim
-import com.motocortex.ui.theme.StatusAmber
-import com.motocortex.ui.theme.StatusGreen
-import com.motocortex.ui.theme.StatusRed
-import com.motocortex.ui.theme.SurfaceDark
-import com.motocortex.ui.theme.SurfaceVariantDark
-import com.motocortex.ui.theme.TextDim
-import com.motocortex.ui.theme.TextPrimary
-import com.motocortex.ui.theme.TextSecondary
+import com.motocortex.ui.components.CockpitCard
+import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.components.MotoIcons
+import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.tabular
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.TextStyle
 import kotlinx.coroutines.delay
 
 /**
@@ -74,11 +70,11 @@ import kotlinx.coroutines.delay
 fun DiagnosticsScreen(
     viewModel: DiagnosticsViewModel = hiltViewModel()
 ) {
+    val colors = LocalCockpitColors.current
     val connectionState by viewModel.connectionState.collectAsState()
     val scanState by viewModel.scanState.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
-    val clearState by viewModel.clearState.collectAsState()
 
     var showClearDialog by remember { mutableStateOf(false) }
     val isConnected = connectionState is ConnectionState.Live
@@ -86,40 +82,28 @@ fun DiagnosticsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkBackground)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .background(colors.canvas)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // ── Header ──────────────────────────────────────────────────
-        Text(
-            text = "Diagnostics",
-            color = TextPrimary,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = if (isConnected) "Connected — Ready to scan"
-            else "Connect to ECU to scan for fault codes",
-            color = if (isConnected) StatusGreen else TextDim,
-            fontSize = 13.sp
+        CockpitPageHeader(
+            title = "Diagnostics",
+            subtitle = if (isConnected) "ECU online — ready for fault scan"
+            else "Connect ECU adapter to run fault scan or search offline codes"
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // ── Search Bar ──────────────────────────────────────────────
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { viewModel.updateSearch(it) },
             modifier = Modifier.fillMaxWidth(),
             placeholder = {
-                Text("Search DTC codes…", color = TextDim)
+                Text("Search SAE DTC codes…", color = colors.dimInk)
             },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = PrimaryCyan,
-                unfocusedBorderColor = SurfaceVariantDark,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary,
-                cursorColor = PrimaryCyan
+                focusedBorderColor = colors.accent,
+                unfocusedBorderColor = colors.hairlineBorder,
+                focusedTextColor = colors.ink,
+                unfocusedTextColor = colors.ink,
+                cursorColor = colors.accent
             ),
             shape = RoundedCornerShape(12.dp),
             singleLine = true
@@ -127,20 +111,20 @@ fun DiagnosticsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // ── Action Buttons ──────────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Scan button
             Button(
                 onClick = { viewModel.scanDtcs() },
                 enabled = isConnected && scanState !is ScanState.Scanning,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryCyan,
-                    contentColor = DarkBackground,
-                    disabledContainerColor = PrimaryCyanDim
+                    containerColor = colors.accent,
+                    contentColor = colors.canvas,
+                    disabledContainerColor = colors.accentDim
                 ),
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -150,7 +134,6 @@ fun DiagnosticsScreen(
                 )
             }
 
-            // Hold-to-clear button
             HoldToClearButton(
                 enabled = isConnected && scanState is ScanState.Results,
                 onHoldComplete = { showClearDialog = true },
@@ -160,18 +143,16 @@ fun DiagnosticsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // ── Results Area ────────────────────────────────────────────
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 80.dp)
         ) {
-            // Show search results if searching
             if (searchQuery.isNotBlank() && searchResults.isNotEmpty()) {
                 item {
                     Text(
                         text = "Database Results (${searchResults.size})",
-                        color = TextSecondary,
+                        color = colors.subInk,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -181,22 +162,15 @@ fun DiagnosticsScreen(
                 }
             }
 
-            // Show scan results
             when (val state = scanState) {
-                is ScanState.Idle -> {
-                    item { ScanPrompt() }
-                }
-                is ScanState.Scanning -> {
-                    item { ScanningIndicator() }
-                }
-                is ScanState.NoCodes -> {
-                    item { NoCodesFound() }
-                }
+                is ScanState.Idle -> item { ScanPrompt() }
+                is ScanState.Scanning -> item { ScanningIndicator() }
+                is ScanState.NoCodes -> item { NoCodesFound() }
                 is ScanState.Results -> {
                     item {
                         Text(
                             text = "Active Fault Codes (${state.dtcs.size})",
-                            color = StatusRed,
+                            color = colors.danger,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -205,26 +179,21 @@ fun DiagnosticsScreen(
                         ActiveDtcCard(dtc = dtc)
                     }
                 }
-                is ScanState.Error -> {
-                    item { ErrorCard(message = state.message) }
-                }
+                is ScanState.Error -> item { ErrorCard(message = state.message) }
             }
         }
     }
 
-    // ── Clear Confirmation Dialog ────────────────────────────────────
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            containerColor = SurfaceDark,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
+            containerColor = colors.surface,
+            titleContentColor = colors.ink,
+            textContentColor = colors.subInk,
             title = { Text("Clear All Fault Codes?") },
             text = {
                 Text(
-                    "This will erase all stored DTCs and freeze frame data from the ECU. " +
-                    "The check engine light will turn off. Emission readiness monitors " +
-                    "will be reset.\n\nThis action cannot be undone."
+                    "This erases stored DTCs and freeze frame data from the ECU and resets emission readiness monitors."
                 )
             },
             confirmButton = {
@@ -234,12 +203,12 @@ fun DiagnosticsScreen(
                         viewModel.clearDtcs()
                     }
                 ) {
-                    Text("CLEAR CODES", color = StatusRed, fontWeight = FontWeight.Bold)
+                    Text("CLEAR CODES", color = colors.danger, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = colors.subInk)
                 }
             }
         )
@@ -256,17 +225,16 @@ private fun HoldToClearButton(
     onHoldComplete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalCockpitColors.current
     var holdProgress by remember { mutableFloatStateOf(0f) }
     var isHolding by remember { mutableStateOf(false) }
 
-    // Animate progress toward target
     val animatedProgress by animateFloatAsState(
         targetValue = holdProgress,
         animationSpec = tween(100),
         label = "holdProgress"
     )
 
-    // Progress timer
     LaunchedEffect(isHolding) {
         if (isHolding) {
             holdProgress = 0f
@@ -291,7 +259,7 @@ private fun HoldToClearButton(
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (enabled) StatusRed.copy(alpha = 0.2f) else SurfaceDark)
+            .background(if (enabled) colors.danger.copy(alpha = 0.2f) else colors.surface)
             .then(
                 if (enabled) {
                     Modifier.pointerInput(Unit) {
@@ -307,12 +275,11 @@ private fun HoldToClearButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        // Progress fill
         if (animatedProgress > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(StatusRed.copy(alpha = animatedProgress * 0.4f))
+                    .background(colors.danger.copy(alpha = animatedProgress * 0.4f))
             )
         }
 
@@ -324,8 +291,8 @@ private fun HoldToClearButton(
                 CircularProgressIndicator(
                     progress = { animatedProgress },
                     modifier = Modifier.size(18.dp),
-                    color = StatusRed,
-                    trackColor = StatusRed.copy(alpha = 0.2f),
+                    color = colors.danger,
+                    trackColor = colors.danger.copy(alpha = 0.2f),
                     strokeWidth = 2.dp,
                     strokeCap = StrokeCap.Round
                 )
@@ -333,7 +300,7 @@ private fun HoldToClearButton(
             }
             Text(
                 text = if (animatedProgress > 0f) "Hold…" else "Clear Codes",
-                color = if (enabled) StatusRed else TextDim,
+                color = if (enabled) colors.danger else colors.dimInk,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -341,18 +308,10 @@ private fun HoldToClearButton(
     }
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-// DTC Cards
-// ═══════════════════════════════════════════════════════════════════════
-
 @Composable
 private fun ActiveDtcCard(dtc: ActiveDtc) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(SurfaceDark, RoundedCornerShape(12.dp))
-            .padding(12.dp)
-    ) {
+    val colors = LocalCockpitColors.current
+    CockpitCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -360,33 +319,30 @@ private fun ActiveDtcCard(dtc: ActiveDtc) {
         ) {
             Text(
                 text = dtc.code,
-                color = PrimaryCyan,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                color = colors.accent,
+                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold).tabular()
             )
             SeverityBadge(severity = dtc.severity)
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = dtc.description,
-            color = TextPrimary,
+            color = colors.ink,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium
         )
         if (dtc.isKnown) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "💡 ${dtc.suggestedAction}",
-                color = TextSecondary,
+                text = dtc.suggestedAction,
+                color = colors.subInk,
                 fontSize = 12.sp
             )
-        }
-        if (!dtc.isKnown) {
+        } else {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Code not in local database",
-                color = TextDim,
+                color = colors.dimInk,
                 fontSize = 11.sp
             )
         }
@@ -395,12 +351,8 @@ private fun ActiveDtcCard(dtc: ActiveDtc) {
 
 @Composable
 private fun DtcDatabaseCard(dtc: DtcEntity) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(SurfaceVariantDark, RoundedCornerShape(12.dp))
-            .padding(12.dp)
-    ) {
+    val colors = LocalCockpitColors.current
+    CockpitCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -408,24 +360,22 @@ private fun DtcDatabaseCard(dtc: DtcEntity) {
         ) {
             Text(
                 text = dtc.code,
-                color = PrimaryCyan,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                color = colors.accent,
+                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold).tabular()
             )
             SeverityBadge(severity = dtc.severity)
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = dtc.shortDescription,
-            color = TextPrimary,
+            color = colors.ink,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = dtc.suggestedAction,
-            color = TextSecondary,
+            color = colors.subInk,
             fontSize = 12.sp
         )
     }
@@ -433,10 +383,11 @@ private fun DtcDatabaseCard(dtc: DtcEntity) {
 
 @Composable
 private fun SeverityBadge(severity: String) {
+    val colors = LocalCockpitColors.current
     val (color, label) = when (severity) {
-        "Critical" -> StatusRed to "CRITICAL"
-        "Warning" -> StatusAmber to "WARNING"
-        else -> StatusGreen to "INFO"
+        "Critical" -> colors.danger to "CRITICAL"
+        "Warning" -> colors.warn to "WARNING"
+        else -> colors.secondary to "INFO"
     }
     Text(
         text = label,
@@ -449,12 +400,9 @@ private fun SeverityBadge(severity: String) {
     )
 }
 
-// ═══════════════════════════════════════════════════════════════════════
-// State Displays
-// ═══════════════════════════════════════════════════════════════════════
-
 @Composable
 private fun ScanPrompt() {
+    val colors = LocalCockpitColors.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -462,14 +410,16 @@ private fun ScanPrompt() {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "🔧",
-                fontSize = 48.sp
+            Icon(
+                imageVector = MotoIcons.Diagnostics,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(44.dp)
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = "Tap 'Scan ECU' to check for fault codes",
-                color = TextSecondary,
+                color = colors.subInk,
                 fontSize = 14.sp
             )
         }
@@ -478,6 +428,7 @@ private fun ScanPrompt() {
 
 @Composable
 private fun ScanningIndicator() {
+    val colors = LocalCockpitColors.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -486,13 +437,13 @@ private fun ScanningIndicator() {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(
-                color = PrimaryCyan,
+                color = colors.accent,
                 modifier = Modifier.size(48.dp)
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = "Scanning ECU for fault codes…",
-                color = PrimaryCyan,
+                color = colors.accent,
                 fontSize = 14.sp
             )
         }
@@ -501,30 +452,31 @@ private fun ScanningIndicator() {
 
 @Composable
 private fun NoCodesFound() {
+    val colors = LocalCockpitColors.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(StatusGreen.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+            .background(colors.secondary.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
             .padding(vertical = 32.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "✓",
-                color = StatusGreen,
-                fontSize = 48.sp,
-                fontWeight = FontWeight.Bold
+                text = "OK",
+                color = colors.secondary,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Black
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "No Fault Codes Detected",
-                color = StatusGreen,
+                color = colors.secondary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = "All systems are operating normally",
-                color = TextSecondary,
+                color = colors.subInk,
                 fontSize = 13.sp
             )
         }
@@ -533,16 +485,17 @@ private fun NoCodesFound() {
 
 @Composable
 private fun ErrorCard(message: String) {
+    val colors = LocalCockpitColors.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(StatusRed.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+            .background(colors.danger.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
             .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = "Scan failed: $message",
-            color = StatusRed,
+            color = colors.danger,
             fontSize = 14.sp
         )
     }

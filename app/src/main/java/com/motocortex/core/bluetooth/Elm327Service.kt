@@ -298,7 +298,10 @@ class Elm327Service @Inject constructor() {
      * Debug-only helper that injects synthetic TVS Ronin 225 telemetry so UI
      * screens can be verified without a physical ELM327 adapter.
      */
-    fun startDebugDemoMode() {
+    fun startDebugDemoMode(
+        rpmOverride: Double = 4850.0,
+        coolantOverrideC: Double = 84.0
+    ) {
         if (!BuildConfig.DEBUG) return
 
         connectionJob?.cancel()
@@ -313,11 +316,11 @@ class Elm327Service @Inject constructor() {
         fun emitSample() {
             val now = System.currentTimeMillis()
             _telemetryState.value = TelemetryState(
-                rpm = 4850.0,
+                rpm = rpmOverride,
                 rpmUpdatedMs = now,
                 speedKmh = 72.0,
                 speedUpdatedMs = now,
-                coolantTempC = 84.0,
+                coolantTempC = coolantOverrideC,
                 coolantTempUpdatedMs = now,
                 throttlePct = 42.0,
                 rawThrottlePct = 43.9,

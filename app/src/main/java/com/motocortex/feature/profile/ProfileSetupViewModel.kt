@@ -34,6 +34,15 @@ class ProfileSetupViewModel @Inject constructor(
     private val _gearCount = MutableStateFlow(5)
     val gearCount: StateFlow<Int> = _gearCount.asStateFlow()
 
+    private val _displacementCc = MutableStateFlow("225.9")
+    val displacementCc: StateFlow<String> = _displacementCc.asStateFlow()
+
+    private val _redlineRpm = MutableStateFlow(8500)
+    val redlineRpm: StateFlow<Int> = _redlineRpm.asStateFlow()
+
+    private val _shiftRpm = MutableStateFlow(6000)
+    val shiftRpm: StateFlow<Int> = _shiftRpm.asStateFlow()
+
     private val _discoveryState = MutableStateFlow<DiscoveryState>(DiscoveryState.Idle)
     val discoveryState: StateFlow<DiscoveryState> = _discoveryState.asStateFlow()
 
@@ -42,6 +51,15 @@ class ProfileSetupViewModel @Inject constructor(
 
     private val _discoveredPids = MutableStateFlow<Set<String>>(emptySet())
     val discoveredPids: StateFlow<Set<String>> = _discoveredPids.asStateFlow()
+
+    fun applyPreset(name: String, tankL: Double, gears: Int, dispCc: Double, shift: Int, redline: Int) {
+        _bikeName.value = name
+        _tankCapacity.value = tankL.toString()
+        _gearCount.value = gears
+        _displacementCc.value = dispCc.toString()
+        _shiftRpm.value = shift
+        _redlineRpm.value = redline
+    }
 
     // ── Input handlers ──────────────────────────────────────────────
 
@@ -76,11 +94,15 @@ class ProfileSetupViewModel @Inject constructor(
             try {
                 val isConnected = connectionState.value is ConnectionState.Live
                 val tankL = _tankCapacity.value.toDoubleOrNull() ?: 14.0
+                val dispCc = _displacementCc.value.toDoubleOrNull() ?: 225.9
 
                 val profileId = bikeProfileRepository.createProfile(
                     name = _bikeName.value.ifBlank { "My Bike" },
                     tankCapacity = tankL,
                     gearCount = _gearCount.value,
+                    displacementCc = dispCc,
+                    redlineRpm = _redlineRpm.value,
+                    shiftRpm = _shiftRpm.value,
                     runDiscovery = isConnected
                 )
 

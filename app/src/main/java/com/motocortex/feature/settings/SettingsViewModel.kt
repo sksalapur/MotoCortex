@@ -7,10 +7,14 @@ import com.motocortex.core.bluetooth.ConnectionState
 import com.motocortex.core.bluetooth.Elm327Service
 import com.motocortex.core.model.TelemetryState
 import com.motocortex.data.local.entity.BikeProfileEntity
+import com.motocortex.data.preferences.CockpitPreferences
+import com.motocortex.data.preferences.CockpitUiConfig
 import com.motocortex.data.repository.BikeProfileRepository
 import com.motocortex.data.repository.FuelRepository
 import com.motocortex.domain.trip.DailyPeaks
 import com.motocortex.domain.trip.SensorFusionManager
+import com.motocortex.ui.theme.HudLayout
+import com.motocortex.ui.theme.HudPalette
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,7 +29,8 @@ class SettingsViewModel @Inject constructor(
     private val bikeProfileRepository: BikeProfileRepository,
     private val fuelRepository: FuelRepository,
     private val elm327Service: Elm327Service,
-    private val sensorFusionManager: SensorFusionManager
+    private val sensorFusionManager: SensorFusionManager,
+    private val cockpitPreferences: CockpitPreferences
 ) : ViewModel() {
 
     val activeProfile: StateFlow<BikeProfileEntity?> =
@@ -39,6 +44,7 @@ class SettingsViewModel @Inject constructor(
     val connectionState: StateFlow<ConnectionState> = elm327Service.connectionState
     val telemetryState: StateFlow<TelemetryState> = elm327Service.telemetryState
     val dailyPeaks: StateFlow<DailyPeaks> = sensorFusionManager.dailyPeaks
+    val uiConfig: StateFlow<CockpitUiConfig> = cockpitPreferences.config
 
     private val _voltageOffset = MutableStateFlow(0.3f)
     val voltageOffset: StateFlow<Float> = _voltageOffset.asStateFlow()
@@ -55,6 +61,13 @@ class SettingsViewModel @Inject constructor(
             }
         }
     }
+
+    fun setHudLayout(layout: HudLayout) = cockpitPreferences.setHudLayout(layout)
+    fun setHudPalette(palette: HudPalette) = cockpitPreferences.setHudPalette(palette)
+    fun setShiftLightEnabled(enabled: Boolean) = cockpitPreferences.setShiftLightEnabled(enabled)
+    fun setShowGForcePod(show: Boolean) = cockpitPreferences.setShowGForcePod(show)
+    fun setRideModeEnabled(enabled: Boolean) = cockpitPreferences.setRideModeEnabled(enabled)
+    fun setPowerUnitKw(useKw: Boolean) = cockpitPreferences.setPowerUnitKw(useKw)
 
     fun switchProfile(profileId: String) {
         viewModelScope.launch {

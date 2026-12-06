@@ -48,15 +48,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.motocortex.core.bluetooth.BluetoothPermissionGate
 import com.motocortex.core.bluetooth.ConnectionState
-import com.motocortex.ui.theme.DarkBackground
-import com.motocortex.ui.theme.PrimaryCyan
-import com.motocortex.ui.theme.StatusAmber
-import com.motocortex.ui.theme.StatusGreen
-import com.motocortex.ui.theme.StatusRed
-import com.motocortex.ui.theme.SurfaceDark
-import com.motocortex.ui.theme.TextDim
-import com.motocortex.ui.theme.TextPrimary
-import com.motocortex.ui.theme.TextSecondary
+import com.motocortex.ui.components.CockpitCard
+import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.tabular
+import androidx.compose.ui.text.TextStyle
 
 /**
  * Device picker screen — lists paired Bluetooth devices and allows
@@ -79,6 +75,7 @@ fun DevicePickerScreen(
 private fun DevicePickerContent(
     viewModel: DevicePickerViewModel
 ) {
+    val colors = LocalCockpitColors.current
     val connectionState by viewModel.connectionState.collectAsState()
     val showAll by viewModel.showAll.collectAsState()
     val devices = remember(showAll) { viewModel.getPairedDevices(showAll) }
@@ -86,62 +83,53 @@ private fun DevicePickerContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkBackground)
-            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .background(colors.canvas)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // ── Header ──────────────────────────────────────────────────
-        Text(
-            text = "Connect Adapter",
-            color = TextPrimary,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
+        CockpitPageHeader(
+            title = "Connect Adapter",
+            subtitle = "Bluetooth Classic RFCOMM OBD-II devices"
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // ── Connection Status Indicator ─────────────────────────────
         ConnectionStatusBanner(state = connectionState)
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // ── Show All Toggle ─────────────────────────────────────────
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(SurfaceDark, RoundedCornerShape(12.dp))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "Show All Devices",
-                    color = TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = if (showAll) "Showing all paired devices"
-                    else "Filtering for OBD / ELM adapters",
-                    color = TextSecondary,
-                    fontSize = 12.sp
+        CockpitCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Show All Devices",
+                        color = colors.ink,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = if (showAll) "Showing all bonded devices"
+                        else "Filtering for OBD / ELM adapters",
+                        color = colors.subInk,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = showAll,
+                    onCheckedChange = { viewModel.toggleShowAll() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.accent,
+                        checkedTrackColor = colors.accent.copy(alpha = 0.3f),
+                        uncheckedThumbColor = colors.subInk,
+                        uncheckedTrackColor = colors.dimInk
+                    )
                 )
             }
-            Switch(
-                checked = showAll,
-                onCheckedChange = { viewModel.toggleShowAll() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = PrimaryCyan,
-                    checkedTrackColor = PrimaryCyan.copy(alpha = 0.3f),
-                    uncheckedThumbColor = TextSecondary,
-                    uncheckedTrackColor = TextDim
-                )
-            )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // ── Device List ─────────────────────────────────────────────
         if (devices.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -153,14 +141,14 @@ private fun DevicePickerContent(
                     Text(
                         text = if (showAll) "No paired devices found"
                         else "No OBD/ELM adapters found",
-                        color = TextSecondary,
+                        color = colors.subInk,
                         fontSize = 16.sp
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = if (!showAll) "Try enabling \"Show All Devices\" or pair your adapter in Bluetooth settings"
                         else "Pair your ELM327 adapter in Android Bluetooth settings first",
-                        color = TextDim,
+                        color = colors.dimInk,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
                     )
@@ -184,7 +172,6 @@ private fun DevicePickerContent(
             }
         }
 
-        // ── Disconnect Button (when connected) ─────────────────────
         AnimatedVisibility(
             visible = connectionState is ConnectionState.Live ||
                     connectionState is ConnectionState.Reconnecting,
@@ -199,8 +186,8 @@ private fun DevicePickerContent(
                     .height(48.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = StatusRed.copy(alpha = 0.2f),
-                    contentColor = StatusRed
+                    containerColor = colors.danger.copy(alpha = 0.2f),
+                    contentColor = colors.danger
                 )
             ) {
                 Text(
@@ -213,9 +200,6 @@ private fun DevicePickerContent(
     }
 }
 
-/**
- * A card representing a single paired Bluetooth device.
- */
 @Composable
 private fun DeviceCard(
     deviceName: String,
@@ -223,67 +207,66 @@ private fun DeviceCard(
     isConnecting: Boolean,
     onClick: () -> Unit
 ) {
-    Row(
+    val colors = LocalCockpitColors.current
+    CockpitCard(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SurfaceDark, RoundedCornerShape(12.dp))
             .clickable(enabled = !isConnecting) { onClick() }
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Bluetooth icon placeholder (colored dot)
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .background(PrimaryCyan.copy(alpha = 0.15f), CircleShape),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(colors.accent.copy(alpha = 0.14f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "BT",
+                    color = colors.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Black
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = deviceName,
+                    color = colors.ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = deviceAddress,
+                    color = colors.dimInk,
+                    style = TextStyle(fontSize = 12.sp).tabular()
+                )
+            }
+
             Text(
-                text = "BT",
-                color = PrimaryCyan,
-                fontSize = 12.sp,
+                text = "Connect",
+                color = if (isConnecting) colors.dimInk else colors.accent,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
         }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = deviceName,
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = deviceAddress,
-                color = TextDim,
-                fontSize = 12.sp
-            )
-        }
-
-        Text(
-            text = "Connect",
-            color = if (isConnecting) TextDim else PrimaryCyan,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold
-        )
     }
 }
 
-/**
- * Banner showing the current connection state with appropriate color
- * and animation (pulsing for connecting/reconnecting states).
- */
 @Composable
 private fun ConnectionStatusBanner(state: ConnectionState) {
+    val colors = LocalCockpitColors.current
     val (statusText, statusColor) = when (state) {
-        is ConnectionState.Disconnected -> "Disconnected" to StatusRed
-        is ConnectionState.Connecting -> "Connecting to ${state.deviceName}…" to StatusAmber
-        is ConnectionState.Initializing -> "Initializing (${state.step})…" to StatusAmber
-        is ConnectionState.Live -> "Connected — ${state.elmVersion}" to StatusGreen
-        is ConnectionState.Reconnecting -> "Reconnecting (${state.attempt}/${state.maxAttempts})…" to StatusAmber
-        is ConnectionState.Error -> state.reason to StatusRed
+        is ConnectionState.Disconnected -> "Disconnected" to colors.danger
+        is ConnectionState.Connecting -> "Connecting to ${state.deviceName}…" to colors.warn
+        is ConnectionState.Initializing -> "Initializing (${state.step})…" to colors.warn
+        is ConnectionState.Live -> "Connected — ${state.elmVersion}" to colors.secondary
+        is ConnectionState.Reconnecting -> "Reconnecting (${state.attempt}/${state.maxAttempts})…" to colors.warn
+        is ConnectionState.Error -> state.reason to colors.danger
     }
 
     val isPulsing = state is ConnectionState.Connecting ||
