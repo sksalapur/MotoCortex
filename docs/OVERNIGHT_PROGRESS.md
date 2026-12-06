@@ -119,7 +119,11 @@ All 4 phases of the MotoCortex v2 overhaul are implemented, unit-tested (38/38 p
   - [x] Updated HUD shell/themes, `SettingsScreen` (`Liquid Glass Effects` + frosted `ModalBottomSheet` Log Refuel), `CalibrateMountScreen`, `PerformanceLabScreen`, `RiderScoreScreen`, and `PostRideSummaryScreen` floating stat pill over OSMDroid map
   - [x] Fixed `phase5a_neo_land` & `phase5a_fighter_land` landscape spacing + `phase5a_trips` `SwipeToDismissBox` delete text bleed-through (`build_artifacts/screenshots/phase5a_*.png`)
   - [x] Verified live 60 Hz `dumpsys gfxinfo` across `neo`/`apex`/`fighter`/`track` on `CPH2723`: **99th GPU percentile = 4ms** across all 4 themes; actual janky frames `0.14%–0.97%` at 90 Hz display refresh
-- [ ] **Sub-Phase 5B: Lint Audit, Dead Code Cleanup, Compose Stability & R8 Hardening**
+- [x] **Sub-Phase 5B: Lint Audit, Dead Code Cleanup, Compose Stability & R8 Hardening**
+  - [x] Resolved both critical API < 33 `[NewApi]` Lint errors (`BezelGlassEffect.kt:70`, `LiquidGlass.kt:296` `ShaderBrush(RuntimeShader)` guarded by `SDK_INT >= TIRAMISU`)
+  - [x] Eliminated all 87 `[DefaultLocale]` warnings (`Locale.US` across HUD, Health, Alerts, CalibrateMount, Settings, ExportManager GPX/CSV), fixed `[ObsoleteSdkInt]`, `[ConfigurationScreenWidthHeight]`, `[UseKtx]`, and `IntentCompat.getParcelableExtra`; converted all 11 JPEG-mislabeled launcher icons to genuine PNGs (**Lint dropped from 2 errors / 154 warnings → 0 errors / 41 warnings**)
+  - [x] Hardened `SensorFusionManager` UDP socket shutdown (`activeUdpSocket?.close()`), `TripRecordingService` WakeLock safety, and annotated hot UI state/entity classes with `@Immutable` (`TelemetryState`, `DerivedMetrics`, `HudSnapshot`, `SensorData`, `DailyPeaks`, `CockpitUiConfig`, `CockpitColors`, Room entities, ViewModel UI models)
+  - [x] Enabled `isMinifyEnabled = true` + `isShrinkResources = true` in `app/build.gradle.kts`, expanded `app/proguard-rules.pro` (Bluetooth RFCOMM/PIN reflection, Room v2, JSON models, Android Auto, Glance, OSMDroid), and verified `./gradlew lintDebug testDebugUnitTest assembleRelease` (`app-release-unsigned.apk` **3,459,985 bytes**, 0 R8 missing classes)
 - [ ] **Sub-Phase 5C: Expanded Unit Suite (65+), Live `camellia` UDP & Rotation/Nav Stress Test**
 
 ### On-Bike Field Checks (TVS Ronin 225)

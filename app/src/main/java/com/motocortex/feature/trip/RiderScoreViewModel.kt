@@ -1,5 +1,6 @@
 package com.motocortex.feature.trip
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.motocortex.data.local.entity.TripSummaryEntity
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
+@Immutable
 data class RiderTrendsUiState(
     val trips: List<TripSummaryEntity> = emptyList(),
     val averageRating: Float = 0f,

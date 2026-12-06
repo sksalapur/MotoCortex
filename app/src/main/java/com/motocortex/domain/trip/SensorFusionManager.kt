@@ -7,6 +7,8 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.Log
+import androidx.compose.runtime.Immutable
+import androidx.core.content.edit
 import com.motocortex.BuildConfig
 import com.motocortex.data.preferences.CockpitPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -92,6 +94,8 @@ class SensorFusionManager @Inject constructor(
     val externalImuStatus: StateFlow<ExternalImuStatus> = _externalImuStatus.asStateFlow()
 
     private var udpListenerJob: Job? = null
+    @Volatile
+    private var activeUdpSocket: DatagramSocket? = null
     @Volatile
     private var lastExternalPacketMs: Long = 0L
     @Volatile
@@ -258,17 +262,17 @@ class SensorFusionManager @Inject constructor(
                 calForwardAxis = deriveForwardFromUp(calUpAxis)
                 calRightAxis = computeRightAxis(calForwardAxis, calUpAxis)
 
-                prefs.edit()
-                    .putFloat(KEY_ROLL_OFFSET, rollOffsetDeg)
-                    .putFloat(KEY_PITCH_OFFSET, pitchOffsetDeg)
-                    .putFloat(KEY_UP_X, calUpAxis[0])
-                    .putFloat(KEY_UP_Y, calUpAxis[1])
-                    .putFloat(KEY_UP_Z, calUpAxis[2])
-                    .putFloat(KEY_FWD_X, calForwardAxis[0])
-                    .putFloat(KEY_FWD_Y, calForwardAxis[1])
-                    .putFloat(KEY_FWD_Z, calForwardAxis[2])
-                    .putBoolean(KEY_IS_CALIBRATED, true)
-                    .apply()
+                prefs.edit {
+                    putFloat(KEY_ROLL_OFFSET, rollOffsetDeg)
+                    putFloat(KEY_PITCH_OFFSET, pitchOffsetDeg)
+                    putFloat(KEY_UP_X, calUpAxis[0])
+                    putFloat(KEY_UP_Y, calUpAxis[1])
+                    putFloat(KEY_UP_Z, calUpAxis[2])
+                    putFloat(KEY_FWD_X, calForwardAxis[0])
+                    putFloat(KEY_FWD_Y, calForwardAxis[1])
+                    putFloat(KEY_FWD_Z, calForwardAxis[2])
+                    putBoolean(KEY_IS_CALIBRATED, true)
+                }
 
                 _isCalibrated.value = true
                 _calibrationState.value = CalibrationState.Complete(
@@ -381,6 +385,8 @@ class SensorFusionManager @Inject constructor(
     }
 
     private fun startUdpBridge(port: Int) {
+        activeUdpSocket?.close()
+        activeUdpSocket = null
         udpListenerJob?.cancel()
         _externalImuStatus.value = ExternalImuStatus(enabled = true, active = false, port = port)
         udpListenerJob = scope.launch(Dispatchers.IO) {
@@ -391,6 +397,7 @@ class SensorFusionManager @Inject constructor(
                     reuseAddress = true
                     soTimeout = 250
                 }
+                activeUdpSocket = socket
                 val buffer = ByteArray(512)
                 Log.i(TAG, "camellia UDP IMU bridge listening on port $port")
 
@@ -433,6 +440,9 @@ class SensorFusionManager @Inject constructor(
             } catch (e: Exception) {
                 Log.w(TAG, "UDP IMU listener stopped on port $port: ${e.message}")
             } finally {
+                if (activeUdpSocket === socket) {
+                    activeUdpSocket = null
+                }
                 try {
                     socket?.close()
                 } catch (_: Exception) { }
@@ -441,6 +451,8 @@ class SensorFusionManager @Inject constructor(
     }
 
     private fun stopUdpBridge(port: Int) {
+        activeUdpSocket?.close()
+        activeUdpSocket = null
         udpListenerJob?.cancel()
         udpListenerJob = null
         lastExternalPacketMs = 0L
@@ -479,6 +491,7 @@ class SensorFusionManager @Inject constructor(
         a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+@Immutable
 data class SensorData(
     val leanAngleDeg: Float = 0f,
     /** Positive = braking deceleration, negative = forward acceleration. */
@@ -489,6 +502,7 @@ data class SensorData(
     val lateralG: Float = 0f
 )
 
+@Immutable
 sealed interface CalibrationState {
     data object Idle : CalibrationState
     data object Recording : CalibrationState

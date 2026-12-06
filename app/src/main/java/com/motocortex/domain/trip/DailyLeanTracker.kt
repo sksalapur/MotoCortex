@@ -1,6 +1,8 @@
 package com.motocortex.domain.trip
 
 import android.content.SharedPreferences
+import androidx.compose.runtime.Immutable
+import androidx.core.content.edit
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
@@ -45,13 +47,13 @@ class SharedPrefsDailyPeakStorage(
         peakBrakingG: Float,
         peakLateralG: Float
     ) {
-        prefs.edit()
-            .putString(KEY_DATE, dateKey)
-            .putFloat(KEY_MAX_LEFT, maxLeft)
-            .putFloat(KEY_MAX_RIGHT, maxRight)
-            .putFloat(KEY_PEAK_BRAKING_G, peakBrakingG)
-            .putFloat(KEY_PEAK_LATERAL_G, peakLateralG)
-            .apply()
+        prefs.edit {
+            putString(KEY_DATE, dateKey)
+            putFloat(KEY_MAX_LEFT, maxLeft)
+            putFloat(KEY_MAX_RIGHT, maxRight)
+            putFloat(KEY_PEAK_BRAKING_G, peakBrakingG)
+            putFloat(KEY_PEAK_LATERAL_G, peakLateralG)
+        }
     }
 }
 
@@ -170,6 +172,7 @@ class DailyLeanTracker(
     }
 }
 
+@Immutable
 data class DailyPeaks(
     val dateKey: String = "",
     val maxLeftLeanDeg: Float = 0f,

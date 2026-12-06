@@ -100,7 +100,7 @@ class SettingsViewModel @Inject constructor(
                 _statusMessage.value = "TPS bounds applied locally (create a bike profile to persist)"
             } else {
                 bikeProfileRepository.updateTpsBounds(profile.profileId, idlePct, wotPct)
-                _statusMessage.value = "Saved TPS bounds: ${String.format("%.1f", idlePct)}% – ${String.format("%.1f", wotPct)}%"
+                _statusMessage.value = "Saved TPS bounds: ${String.format(java.util.Locale.US, "%.1f", idlePct)}% – ${String.format(java.util.Locale.US, "%.1f", wotPct)}%"
             }
         }
     }
@@ -128,12 +128,12 @@ class SettingsViewModel @Inject constructor(
             )
             if (res != null) {
                 val msg = buildString {
-                    append("Logged ${String.format("%.2f", litresAdded)} L • Tank: ${String.format("%.1f", res.newRemainingFuelL)} L")
+                    append("Logged ${String.format(java.util.Locale.US, "%.2f", litresAdded)} L • Tank: ${String.format(java.util.Locale.US, "%.1f", res.newRemainingFuelL)} L")
                     res.computedMileageKmL?.let {
-                        append(" • Mileage: ${String.format("%.1f", it)} km/L")
+                        append(" • Mileage: ${String.format(java.util.Locale.US, "%.1f", it)} km/L")
                     }
                     res.suggestedVeFactor?.let {
-                        append(" • VE x${String.format("%.2f", it)}")
+                        append(" • VE x${String.format(java.util.Locale.US, "%.2f", it)}")
                     }
                 }
                 _statusMessage.value = msg

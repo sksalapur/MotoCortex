@@ -1,5 +1,6 @@
 package com.motocortex.data.local.entity
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -7,6 +8,7 @@ import androidx.room.PrimaryKey
 /**
  * Room entity for a refuel entry logged for a specific bike profile.
  */
+@Immutable
 @Entity(
     tableName = "fuel_logs",
     indices = [Index(value = ["bikeProfileId"])]

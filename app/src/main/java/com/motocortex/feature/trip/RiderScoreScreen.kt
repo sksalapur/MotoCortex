@@ -229,7 +229,7 @@ private fun DimensionProgressRow(label: String, value: Float, barColor: Color) {
         ) {
             Text(text = label, color = colors.subInk, fontSize = 11.sp)
             Text(
-                text = "${String.format("%.1f", value)}/25",
+                text = "${String.format(Locale.US, "%.1f", value)}/25",
                 color = colors.ink,
                 style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold).tabular()
             )

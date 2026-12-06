@@ -1,5 +1,6 @@
 package com.motocortex.data.local.entity
 
+import androidx.compose.runtime.Immutable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -11,6 +12,7 @@ import androidx.room.PrimaryKey
  * Individual telemetry samples are stored in [TelemetrySampleEntity] and
  * linked via [tripId].
  */
+@Immutable
 @Entity(tableName = "trip_summaries")
 data class TripSummaryEntity(
     @PrimaryKey

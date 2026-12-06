@@ -1,5 +1,6 @@
 package com.motocortex.ui.theme
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -42,6 +43,7 @@ enum class HudPalette(val id: String, val displayName: String, val isDaylight: B
 /**
  * Semantic motorsport UI color tokens used across HUD themes and secondary app screens.
  */
+@Immutable
 data class CockpitColors(
     val canvas: Color,
     val surface: Color,

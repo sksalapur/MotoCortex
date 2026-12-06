@@ -1,6 +1,7 @@
 package com.motocortex.domain.metrics
 
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -103,6 +104,7 @@ class GearDetector {
 /**
  * Represents the detected gear state.
  */
+@Immutable
 sealed interface GearState {
     /** Engine is idle / clutch pulled at standstill. */
     data object Neutral : GearState

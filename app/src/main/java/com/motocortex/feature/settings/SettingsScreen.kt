@@ -273,9 +273,9 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    DetailChip("Fuel", "${String.format("%.1f", profile.remainingFuelL)}L")
+                    DetailChip("Fuel", "${String.format(java.util.Locale.US, "%.1f", profile.remainingFuelL)}L")
                     DetailChip("TPS", "${profile.tpsIdlePct.toInt()}-${profile.tpsWotPct.toInt()}%")
-                    DetailChip("VE", "x${String.format("%.2f", profile.veCorrectionFactor)}")
+                    DetailChip("VE", "x${String.format(java.util.Locale.US, "%.2f", profile.veCorrectionFactor)}")
                     DetailChip("PIDs", countPids(profile.supportedPidsJson).toString())
                 }
             }
@@ -361,9 +361,9 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                DetailChip("Max Left", "${String.format("%.1f", dailyPeaks.maxLeftLeanDeg)}°")
-                DetailChip("Max Right", "${String.format("%.1f", dailyPeaks.maxRightLeanDeg)}°")
-                DetailChip("Peak G", String.format("%.2fg", maxOf(dailyPeaks.peakBrakingG, dailyPeaks.peakLateralG)))
+                DetailChip("Max Left", "${String.format(java.util.Locale.US, "%.1f", dailyPeaks.maxLeftLeanDeg)}°")
+                DetailChip("Max Right", "${String.format(java.util.Locale.US, "%.1f", dailyPeaks.maxRightLeanDeg)}°")
+                DetailChip("Peak G", String.format(java.util.Locale.US, "%.2fg", maxOf(dailyPeaks.peakBrakingG, dailyPeaks.peakLateralG)))
                 TextButton(onClick = { viewModel.resetDailyLeanPeaks() }) {
                     Text("Reset", color = colors.warn, fontWeight = FontWeight.Bold)
                 }
@@ -379,7 +379,7 @@ fun SettingsScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(text = "Harness Offset", color = colors.subInk, fontSize = 14.sp)
                 Text(
-                    text = String.format("+%.1fV", voltageOffset),
+                    text = String.format(java.util.Locale.US, "+%.1fV", voltageOffset),
                     color = colors.accent,
                     style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold).tabular()
                 )
@@ -603,7 +603,7 @@ private fun TpsCalibrationDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = if (isLive) {
-                        "Live Raw PID 0111: ${rawTps?.let { String.format("%.1f%%", it) } ?: "Waiting…"}"
+                        "Live Raw PID 0111: ${rawTps?.let { String.format(java.util.Locale.US, "%.1f%%", it) } ?: "Waiting…"}"
                     } else {
                         "Connect ECU (Key ON, Engine OFF) to capture live raw TPS, or inspect bounds below."
                     },
@@ -618,7 +618,7 @@ private fun TpsCalibrationDialog(
                     Column {
                         Text("Idle Closed TPS", color = colors.subInk, fontSize = 12.sp)
                         Text(
-                            "${String.format("%.1f", idlePct)}%",
+                            "${String.format(java.util.Locale.US, "%.1f", idlePct)}%",
                             color = colors.ink,
                             style = TextStyle(fontWeight = FontWeight.Bold).tabular()
                         )
@@ -639,7 +639,7 @@ private fun TpsCalibrationDialog(
                     Column {
                         Text("WOT Full-Open TPS", color = colors.subInk, fontSize = 12.sp)
                         Text(
-                            "${String.format("%.1f", wotPct)}%",
+                            "${String.format(java.util.Locale.US, "%.1f", wotPct)}%",
                             color = colors.ink,
                             style = TextStyle(fontWeight = FontWeight.Bold).tabular()
                         )
@@ -684,9 +684,9 @@ private fun LogRefuelDialog(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var isFullTank by remember { mutableStateOf(true) }
     var litresText by remember {
-        mutableStateOf(String.format("%.2f", (tankCapacityL - remainingFuelL).coerceAtLeast(1.0)))
+        mutableStateOf(String.format(java.util.Locale.US, "%.2f", (tankCapacityL - remainingFuelL).coerceAtLeast(1.0)))
     }
-    var odometerText by remember { mutableStateOf(String.format("%.1f", currentOdometer)) }
+    var odometerText by remember { mutableStateOf(String.format(java.util.Locale.US, "%.1f", currentOdometer)) }
     var costText by remember { mutableStateOf("0") }
     var applyVe by remember { mutableStateOf(true) }
 

@@ -1,5 +1,6 @@
 package com.motocortex.feature.service
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.motocortex.data.local.entity.BikeProfileEntity
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@Immutable
 data class ServiceIntervalProgress(
     val category: ServiceCategory,
     val lastServiceOdoKm: Double,
@@ -25,6 +27,7 @@ data class ServiceIntervalProgress(
     val isOverdue: Boolean
 )
 
+@Immutable
 data class ServiceSummaryUi(
     val activeProfile: BikeProfileEntity? = null,
     val records: List<ServiceRecordEntity> = emptyList(),

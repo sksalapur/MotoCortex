@@ -1,9 +1,11 @@
 package com.motocortex.domain.trip
 
+import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+@Immutable
 data class ExternalImuSample(
     val rollDeg: Float,
     val pitchDeg: Float,
@@ -12,6 +14,7 @@ data class ExternalImuSample(
     val timestampMs: Long
 )
 
+@Immutable
 data class ExternalImuStatus(
     val enabled: Boolean = false,
     val active: Boolean = false,

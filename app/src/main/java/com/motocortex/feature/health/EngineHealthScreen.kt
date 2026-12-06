@@ -33,6 +33,7 @@ import com.motocortex.ui.components.CockpitPageHeader
 import com.motocortex.ui.components.CockpitSectionHeader
 import com.motocortex.ui.theme.LocalCockpitColors
 import com.motocortex.ui.theme.tabular
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -66,7 +67,7 @@ fun EngineHealthScreen(
         CockpitCard(modifier = Modifier.fillMaxWidth()) {
             HealthRow(
                 label = "Engine RPM",
-                value = telemetry.rpm?.let { String.format("%.0f", it) } ?: "--",
+                value = telemetry.rpm?.let { String.format(Locale.US, "%.0f", it) } ?: "--",
                 unit = "rpm",
                 status = rpmStatus(telemetry.rpm),
                 rawValue = telemetry.rpm,
@@ -75,7 +76,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "Vehicle Speed",
-                value = telemetry.speedKmh?.let { String.format("%.0f", it) } ?: "--",
+                value = telemetry.speedKmh?.let { String.format(Locale.US, "%.0f", it) } ?: "--",
                 unit = "km/h",
                 status = if (telemetry.speedKmh != null) HealthStatus.OK else HealthStatus.UNKNOWN,
                 rawValue = telemetry.speedKmh,
@@ -84,7 +85,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "Throttle (Calibrated)",
-                value = telemetry.throttlePct?.let { String.format("%.1f", it) } ?: "--",
+                value = telemetry.throttlePct?.let { String.format(Locale.US, "%.1f", it) } ?: "--",
                 unit = "%",
                 status = if (telemetry.throttlePct != null) HealthStatus.OK else HealthStatus.UNKNOWN,
                 rawValue = telemetry.throttlePct,
@@ -93,7 +94,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "Engine Load",
-                value = telemetry.engineLoadPct?.let { String.format("%.1f", it) } ?: "--",
+                value = telemetry.engineLoadPct?.let { String.format(Locale.US, "%.1f", it) } ?: "--",
                 unit = "%",
                 status = loadStatus(telemetry.engineLoadPct),
                 rawValue = telemetry.engineLoadPct,
@@ -109,8 +110,8 @@ fun EngineHealthScreen(
         CockpitCard(modifier = Modifier.fillMaxWidth()) {
             HealthRow(
                 label = "Brake Power",
-                value = if (derived.powerKw > 0.05) String.format("%.1f", derived.powerKw) else "--",
-                unit = "kW (${String.format("%.1f", derived.powerHp)} HP)",
+                value = if (derived.powerKw > 0.05) String.format(Locale.US, "%.1f", derived.powerKw) else "--",
+                unit = "kW (${String.format(Locale.US, "%.1f", derived.powerHp)} HP)",
                 status = if (derived.powerKw > 0.05) HealthStatus.OK else HealthStatus.UNKNOWN,
                 rawValue = if (derived.powerKw > 0.0) derived.powerKw else null,
                 minLimit = 0.0,
@@ -118,7 +119,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "Engine Torque",
-                value = if (derived.torqueNm > 0.1) String.format("%.1f", derived.torqueNm) else "--",
+                value = if (derived.torqueNm > 0.1) String.format(Locale.US, "%.1f", derived.torqueNm) else "--",
                 unit = "Nm",
                 status = if (derived.torqueNm > 0.1) HealthStatus.OK else HealthStatus.UNKNOWN,
                 rawValue = if (derived.torqueNm > 0.0) derived.torqueNm else null,
@@ -134,7 +135,7 @@ fun EngineHealthScreen(
         CockpitCard(modifier = Modifier.fillMaxWidth()) {
             HealthRow(
                 label = "Coolant Temp",
-                value = telemetry.coolantTempC?.let { String.format("%.0f", it) } ?: "--",
+                value = telemetry.coolantTempC?.let { String.format(Locale.US, "%.0f", it) } ?: "--",
                 unit = "°C",
                 status = coolantStatus(telemetry.coolantTempC),
                 rawValue = telemetry.coolantTempC,
@@ -143,7 +144,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "Intake Air Temp",
-                value = telemetry.intakeAirTempC?.let { String.format("%.0f", it) } ?: "--",
+                value = telemetry.intakeAirTempC?.let { String.format(Locale.US, "%.0f", it) } ?: "--",
                 unit = "°C",
                 status = intakeStatus(telemetry.intakeAirTempC),
                 rawValue = telemetry.intakeAirTempC,
@@ -159,7 +160,7 @@ fun EngineHealthScreen(
         CockpitCard(modifier = Modifier.fillMaxWidth()) {
             HealthRow(
                 label = "Short Term Fuel Trim",
-                value = telemetry.stftPct?.let { String.format("%+.1f", it) } ?: "--",
+                value = telemetry.stftPct?.let { String.format(Locale.US, "%+.1f", it) } ?: "--",
                 unit = "%",
                 status = fuelTrimStatus(telemetry.stftPct),
                 rawValue = telemetry.stftPct,
@@ -169,7 +170,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "Long Term Fuel Trim",
-                value = telemetry.ltftPct?.let { String.format("%+.1f", it) } ?: "--",
+                value = telemetry.ltftPct?.let { String.format(Locale.US, "%+.1f", it) } ?: "--",
                 unit = "%",
                 status = fuelTrimStatus(telemetry.ltftPct),
                 rawValue = telemetry.ltftPct,
@@ -179,7 +180,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "O₂ Sensor Voltage",
-                value = telemetry.o2Voltage?.let { String.format("%.3f", it) } ?: "--",
+                value = telemetry.o2Voltage?.let { String.format(Locale.US, "%.3f", it) } ?: "--",
                 unit = "V",
                 status = o2Status(telemetry.o2Voltage),
                 rawValue = telemetry.o2Voltage,
@@ -188,7 +189,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "Timing Advance",
-                value = telemetry.timingAdvanceDeg?.let { String.format("%.1f", it) } ?: "--",
+                value = telemetry.timingAdvanceDeg?.let { String.format(Locale.US, "%.1f", it) } ?: "--",
                 unit = "° BTDC",
                 status = if (telemetry.timingAdvanceDeg != null) HealthStatus.OK else HealthStatus.UNKNOWN,
                 rawValue = telemetry.timingAdvanceDeg,
@@ -198,8 +199,8 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "MAP / MAF",
-                value = telemetry.mapKpa?.let { String.format("%.0f kPa", it) } ?: "--",
-                unit = telemetry.mafGps?.let { "${String.format("%.2f", it)} g/s" } ?: "",
+                value = telemetry.mapKpa?.let { String.format(Locale.US, "%.0f kPa", it) } ?: "--",
+                unit = telemetry.mafGps?.let { "${String.format(Locale.US, "%.2f", it)} g/s" } ?: "",
                 status = if (telemetry.mapKpa != null || telemetry.mafGps != null) HealthStatus.OK else HealthStatus.UNKNOWN,
                 rawValue = telemetry.mapKpa,
                 minLimit = 0.0,
@@ -207,7 +208,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "Estimated Tank Level",
-                value = derived.remainingFuelL?.let { String.format("%.2f", it) } ?: "--",
+                value = derived.remainingFuelL?.let { String.format(Locale.US, "%.2f", it) } ?: "--",
                 unit = "L",
                 status = if (derived.remainingFuelL != null) HealthStatus.OK else HealthStatus.UNKNOWN,
                 rawValue = derived.remainingFuelL,
@@ -224,7 +225,7 @@ fun EngineHealthScreen(
         CockpitCard(modifier = Modifier.fillMaxWidth()) {
             HealthRow(
                 label = "Battery (Calibrated)",
-                value = correctedVoltage?.let { String.format("%.2f", it) } ?: "--",
+                value = correctedVoltage?.let { String.format(Locale.US, "%.2f", it) } ?: "--",
                 unit = "V",
                 status = batteryStatus(correctedVoltage),
                 rawValue = correctedVoltage,
@@ -233,7 +234,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "ECU Voltage (PID 0142)",
-                value = derived.ecuVoltageV?.let { String.format("%.2f", it) } ?: "--",
+                value = derived.ecuVoltageV?.let { String.format(Locale.US, "%.2f", it) } ?: "--",
                 unit = "V",
                 status = batteryStatus(derived.ecuVoltageV),
                 rawValue = derived.ecuVoltageV,
@@ -242,7 +243,7 @@ fun EngineHealthScreen(
             )
             HealthRow(
                 label = "Wiring Voltage Delta",
-                value = derived.wiringVoltageDeltaV?.let { String.format("%+.2f", it) } ?: "--",
+                value = derived.wiringVoltageDeltaV?.let { String.format(Locale.US, "%+.2f", it) } ?: "--",
                 unit = "V",
                 status = when {
                     derived.wiringVoltageDeltaV == null -> HealthStatus.UNKNOWN

@@ -289,9 +289,9 @@ private fun TripHistoryCard(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TripStatChip("${String.format("%.1f", trip.totalDistanceKm)} km")
+                    TripStatChip("${String.format(Locale.US, "%.1f", trip.totalDistanceKm)} km")
                     TripStatChip(durationStr)
-                    TripStatChip("${String.format("%.1f", trip.averageMileageKmL)} km/L")
+                    TripStatChip("${String.format(Locale.US, "%.1f", trip.averageMileageKmL)} km/L")
                 }
             }
 
@@ -307,7 +307,7 @@ private fun TripHistoryCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = String.format("%.0f", trip.riderAggressionScore),
+                        text = String.format(Locale.US, "%.0f", trip.riderAggressionScore),
                         color = aggressionColor,
                         style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Black).tabular()
                     )

@@ -1,6 +1,7 @@
 package com.motocortex.domain.metrics
 
 import android.util.Log
+import androidx.compose.runtime.Immutable
 
 /**
  * Analyzes battery and charging system health by monitoring ATRV voltage
@@ -156,6 +157,7 @@ class BatteryHealthAnalyzer(
     }
 }
 
+@Immutable
 sealed class BatteryVerdict {
 
     abstract val rawVoltage: Double

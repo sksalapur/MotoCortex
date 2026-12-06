@@ -2,6 +2,7 @@ package com.motocortex.data.repository
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import com.motocortex.core.bluetooth.ConnectionState
 import com.motocortex.core.bluetooth.Elm327Service
 import com.motocortex.core.obd.IsoTpDtcParser
@@ -244,6 +245,7 @@ class DiagnosticRepository @Inject constructor(
     }
 }
 
+@Immutable
 data class ActiveDtc(
     val code: String,
     val description: String,
@@ -256,6 +258,7 @@ data class ActiveDtc(
     val freezeFrame: FreezeFrameSnapshot? = null
 )
 
+@Immutable
 data class DtcHistoryItem(
     val id: Long,
     val code: String,

@@ -1,5 +1,6 @@
 package com.motocortex.domain.metrics
 
+import androidx.compose.runtime.Immutable
 import java.util.ArrayDeque
 
 enum class AirflowSource {
@@ -236,6 +237,7 @@ class FuelEconomyCalculator(
     }
 }
 
+@Immutable
 data class FuelEconomySnapshot(
     val instantKmL: Double? = null,
     val rollingAverageKmL: Double? = null,

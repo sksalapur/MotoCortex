@@ -261,7 +261,7 @@ private fun MotoCortexBottomNav(
 ) {
     val colors = LocalCockpitColors.current
     val cfg = LocalConfiguration.current
-    val isLandscape = cfg.screenWidthDp > cfg.screenHeightDp
+    val isLandscape = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val dockHeight = if (isLandscape) 48.dp else 58.dp
 
     Box(

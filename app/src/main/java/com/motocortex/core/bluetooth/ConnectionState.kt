@@ -1,5 +1,7 @@
 package com.motocortex.core.bluetooth
 
+import androidx.compose.runtime.Immutable
+
 /**
  * Sealed interface representing the Bluetooth connection lifecycle
  * for the ELM327 OBD-II adapter.
@@ -13,6 +15,7 @@ package com.motocortex.core.bluetooth
  *                                                ↓
  *                                              Error
  */
+@Immutable
 sealed interface ConnectionState {
 
     /** No active connection. Initial state and terminal failure state. */

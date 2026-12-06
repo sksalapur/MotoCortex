@@ -260,7 +260,7 @@ private fun LeanWingGauge(
                     else -> "UPRIGHT"
                 }
                 Text(
-                    text = "${String.format("%.1f", abs(leanAngleDeg))}°",
+                    text = "${String.format(java.util.Locale.US, "%.1f", abs(leanAngleDeg))}°",
                     color = colors.ink,
                     style = TextStyle(fontSize = if (compact) 22.sp else 30.sp, fontWeight = FontWeight.Black).tabular()
                 )
@@ -274,13 +274,13 @@ private fun LeanWingGauge(
             }
 
             Text(
-                text = "L ${String.format("%.0f°", maxLeftDeg)}",
+                text = "L ${String.format(java.util.Locale.US, "%.0f°", maxLeftDeg)}",
                 color = colors.coldIce,
                 style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold).tabular(),
                 modifier = Modifier.align(Alignment.TopStart)
             )
             Text(
-                text = "R ${String.format("%.0f°", maxRightDeg)}",
+                text = "R ${String.format(java.util.Locale.US, "%.0f°", maxRightDeg)}",
                 color = colors.secondary,
                 style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold).tabular(),
                 modifier = Modifier.align(Alignment.TopEnd)
@@ -305,7 +305,7 @@ private fun DailyPeaksRow(
     ) {
         HudMetricTile(
             label = "Max L",
-            value = "${String.format("%.1f", snapshot.dailyPeaks.maxLeftLeanDeg)}°",
+            value = "${String.format(java.util.Locale.US, "%.1f", snapshot.dailyPeaks.maxLeftLeanDeg)}°",
             unit = if (compact) "" else "today",
             valueColor = colors.coldIce,
             valueSize = if (compact) 16.sp else 22.sp,
@@ -313,7 +313,7 @@ private fun DailyPeaksRow(
         )
         HudMetricTile(
             label = "Max R",
-            value = "${String.format("%.1f", snapshot.dailyPeaks.maxRightLeanDeg)}°",
+            value = "${String.format(java.util.Locale.US, "%.1f", snapshot.dailyPeaks.maxRightLeanDeg)}°",
             unit = if (compact) "" else "today",
             valueColor = colors.secondary,
             valueSize = if (compact) 16.sp else 22.sp,
@@ -321,7 +321,7 @@ private fun DailyPeaksRow(
         )
         HudMetricTile(
             label = "Brake G",
-            value = String.format("%.2f", snapshot.dailyPeaks.peakBrakingG),
+            value = String.format(java.util.Locale.US, "%.2f", snapshot.dailyPeaks.peakBrakingG),
             unit = if (compact) "" else "peak g",
             valueColor = colors.warn,
             valueSize = if (compact) 16.sp else 22.sp,
@@ -365,13 +365,13 @@ private fun DailyPeaksGrid2x2(
         ) {
             CompactPeakTile(
                 label = "MAX L",
-                value = "${String.format("%.1f", snapshot.dailyPeaks.maxLeftLeanDeg)}°",
+                value = "${String.format(java.util.Locale.US, "%.1f", snapshot.dailyPeaks.maxLeftLeanDeg)}°",
                 color = colors.coldIce,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
             CompactPeakTile(
                 label = "MAX R",
-                value = "${String.format("%.1f", snapshot.dailyPeaks.maxRightLeanDeg)}°",
+                value = "${String.format(java.util.Locale.US, "%.1f", snapshot.dailyPeaks.maxRightLeanDeg)}°",
                 color = colors.secondary,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
@@ -384,7 +384,7 @@ private fun DailyPeaksGrid2x2(
         ) {
             CompactPeakTile(
                 label = "BRAKE G",
-                value = String.format("%.2f", snapshot.dailyPeaks.peakBrakingG),
+                value = String.format(java.util.Locale.US, "%.2f", snapshot.dailyPeaks.peakBrakingG),
                 color = colors.warn,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )

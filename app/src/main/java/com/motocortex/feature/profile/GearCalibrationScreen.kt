@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.motocortex.core.bluetooth.ConnectionState
 import com.motocortex.ui.theme.DarkBackground
+import java.util.Locale
 import com.motocortex.ui.theme.PrimaryCyan
 import com.motocortex.ui.theme.PrimaryCyanDim
 import com.motocortex.ui.theme.StatusAmber
@@ -129,18 +130,18 @@ fun GearCalibrationScreen(
             ) {
                 LiveMetric(
                     label = "Speed",
-                    value = telemetry.speedKmh?.let { String.format("%.0f", it) } ?: "--",
+                    value = telemetry.speedKmh?.let { String.format(Locale.US, "%.0f", it) } ?: "--",
                     unit = "km/h"
                 )
                 LiveMetric(
                     label = "RPM",
-                    value = telemetry.rpm?.let { String.format("%.0f", it) } ?: "--",
+                    value = telemetry.rpm?.let { String.format(Locale.US, "%.0f", it) } ?: "--",
                     unit = "rev/min"
                 )
                 LiveMetric(
                     label = "Ratio",
                     value = if (telemetry.speedKmh != null && telemetry.rpm != null && telemetry.rpm!! > 0) {
-                        String.format("%.4f", telemetry.speedKmh!! / telemetry.rpm!!)
+                        String.format(Locale.US, "%.4f", telemetry.speedKmh!! / telemetry.rpm!!)
                     } else "--",
                     unit = "spd/rpm"
                 )
@@ -240,7 +241,7 @@ fun GearCalibrationScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "✓ Captured: ${String.format("%.5f", ratio)}",
+                            text = "✓ Captured: ${String.format(Locale.US, "%.5f", ratio)}",
                             color = StatusGreen,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
@@ -302,14 +303,14 @@ fun GearCalibrationScreen(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = "${String.format("%.5f", range.first)} – ${String.format("%.5f", range.second)}",
+                            text = "${String.format(Locale.US, "%.5f", range.first)} – ${String.format(Locale.US, "%.5f", range.second)}",
                             color = TextPrimary,
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.weight(2f)
                         )
                         Text(
-                            text = capturedRatios[gear]?.let { String.format("%.5f", it) } ?: "--",
+                            text = capturedRatios[gear]?.let { String.format(Locale.US, "%.5f", it) } ?: "--",
                             color = TextSecondary,
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,

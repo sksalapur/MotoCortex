@@ -96,7 +96,7 @@ fun GForceFrictionPod(
                             else -> ""
                         }
                         Text(
-                            text = "LEAN ${String.format("%.1f", abs(sensorData.leanAngleDeg))}° $leanDir",
+                            text = "LEAN ${String.format(java.util.Locale.US, "%.1f", abs(sensorData.leanAngleDeg))}° $leanDir",
                             color = colors.accent,
                             style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold).tabular()
                         )
@@ -121,11 +121,11 @@ fun GForceFrictionPod(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        PeakMetricMini("MAX L", "${String.format("%.1f", dailyPeaks.maxLeftLeanDeg)}°", colors.coldIce)
-                        PeakMetricMini("MAX R", "${String.format("%.1f", dailyPeaks.maxRightLeanDeg)}°", colors.secondary)
+                        PeakMetricMini("MAX L", "${String.format(java.util.Locale.US, "%.1f", dailyPeaks.maxLeftLeanDeg)}°", colors.coldIce)
+                        PeakMetricMini("MAX R", "${String.format(java.util.Locale.US, "%.1f", dailyPeaks.maxRightLeanDeg)}°", colors.secondary)
                         PeakMetricMini(
                             "PEAK G",
-                            String.format("%.2fg", maxOf(dailyPeaks.peakBrakingG, dailyPeaks.peakLateralG)),
+                            String.format(java.util.Locale.US, "%.2fg", maxOf(dailyPeaks.peakBrakingG, dailyPeaks.peakLateralG)),
                             colors.warn
                         )
                     }

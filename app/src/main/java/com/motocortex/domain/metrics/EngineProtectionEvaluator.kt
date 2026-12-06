@@ -1,5 +1,6 @@
 package com.motocortex.domain.metrics
 
+import androidx.compose.runtime.Immutable
 import kotlin.math.roundToInt
 
 /**
@@ -74,6 +75,7 @@ class EngineProtectionEvaluator(
     }
 }
 
+@Immutable
 data class EngineProtectionStatus(
     val isColdEngine: Boolean = false,
     val isColdRevving: Boolean = false,

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
+@androidx.compose.runtime.Immutable
 data class CockpitUiConfig(
     val hudLayout: HudLayout = HudLayout.NEO,
     val hudPalette: HudPalette = HudPalette.OLED_CYAN,

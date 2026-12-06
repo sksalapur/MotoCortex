@@ -293,7 +293,14 @@ fun Modifier.liquidGlass(
             val innerStrokePx = 0.75.dp.toPx()
             val innerRimColor = Color.White.copy(alpha = if (colors.isDaylight) 0.55f else 0.10f)
             val corner = CornerRadius(radiusPx, radiusPx)
-            val agslBrush = cachedOverlayShader?.let { ShaderBrush(it) }
+            val agslBrush = if (effectiveMode == LiquidGlassMode.FULL &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                cachedOverlayShader != null
+            ) {
+                ShaderBrush(cachedOverlayShader)
+            } else {
+                null
+            }
 
             onDrawWithContent {
                 drawRoundRect(brush = fillBrush, cornerRadius = corner)

@@ -1,5 +1,6 @@
 package com.motocortex.feature.performance
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.motocortex.BuildConfig
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@Immutable
 data class PersonalBests(
     val zeroToSixtySec: Double? = null,
     val zeroToHundredSec: Double? = null,

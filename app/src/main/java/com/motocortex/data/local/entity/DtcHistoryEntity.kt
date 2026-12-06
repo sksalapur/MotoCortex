@@ -1,5 +1,6 @@
 package com.motocortex.data.local.entity
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -8,6 +9,7 @@ import androidx.room.PrimaryKey
  * Room entity tracking detected and cleared DTC scans over time,
  * including optional Mode 02 freeze-frame telemetry snapshots.
  */
+@Immutable
 @Entity(
     tableName = "dtc_history",
     indices = [Index(value = ["bikeProfileId"])]

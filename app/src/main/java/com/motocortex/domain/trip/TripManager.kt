@@ -19,6 +19,7 @@ import com.motocortex.data.local.entity.TelemetrySampleEntity
 import com.motocortex.data.local.entity.TripSummaryEntity
 import com.motocortex.domain.metrics.DerivedMetricsEngine
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -254,9 +255,9 @@ class TripManager @Inject constructor(
 
                 Log.i(
                     TAG,
-                    "Trip ended: $tripId — ${String.format("%.1f", totalDistanceKm)} km, " +
-                        "${String.format("%.1f", avgSpeed)} km/h avg, " +
-                        "${String.format("%.2f", totalFuelL)} L fuel"
+                    "Trip ended: $tripId — ${String.format(Locale.US, "%.1f", totalDistanceKm)} km, " +
+                        "${String.format(Locale.US, "%.1f", avgSpeed)} km/h avg, " +
+                        "${String.format(Locale.US, "%.2f", totalFuelL)} L fuel"
                 )
 
                 _tripState.value = TripState.Ended(tripId)

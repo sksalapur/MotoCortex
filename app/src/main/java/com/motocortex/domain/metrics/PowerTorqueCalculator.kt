@@ -1,5 +1,6 @@
 package com.motocortex.domain.metrics
 
+import androidx.compose.runtime.Immutable
 import kotlin.math.pow
 
 /**
@@ -78,6 +79,7 @@ class PowerTorqueCalculator(
     }
 }
 
+@Immutable
 data class PowerTorqueSnapshot(
     val powerKw: Double = 0.0,
     val powerHp: Double = 0.0,

@@ -266,7 +266,7 @@ private fun TopStatusBar(
             )
             Spacer(modifier = Modifier.width(3.dp))
             Text(
-                text = voltage?.let { String.format("%.1fV", it) } ?: "--V",
+                text = voltage?.let { String.format(java.util.Locale.US, "%.1fV", it) } ?: "--V",
                 color = when {
                     voltage != null && voltage < 12.0 -> colors.danger
                     voltage != null && voltage > 14.8 -> colors.warn
@@ -343,8 +343,8 @@ private fun TripRecordingStrip(recording: TripState.Recording) {
     val hours = elapsedSec / 3600
     val minutes = (elapsedSec % 3600) / 60
     val seconds = elapsedSec % 60
-    val timeStr = if (hours > 0) String.format("%d:%02d:%02d", hours, minutes, seconds)
-    else String.format("%02d:%02d", minutes, seconds)
+    val timeStr = if (hours > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+    else String.format(java.util.Locale.US, "%02d:%02d", minutes, seconds)
 
     val infiniteTransition = rememberInfiniteTransition(label = "recDot")
     val dotAlpha by infiniteTransition.animateFloat(
@@ -386,12 +386,12 @@ private fun TripRecordingStrip(recording: TripState.Recording) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "${String.format("%.1f", recording.distanceKm)} km",
+                text = "${String.format(java.util.Locale.US, "%.1f", recording.distanceKm)} km",
                 color = colors.subInk,
                 style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold).tabular()
             )
             Text(
-                text = "${String.format("%.2f", recording.currentFuelL)} L",
+                text = "${String.format(java.util.Locale.US, "%.2f", recording.currentFuelL)} L",
                 color = colors.subInk,
                 style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold).tabular()
             )
@@ -431,7 +431,7 @@ private fun BottomActionBar(
             MiniChip("IAT", snapshot.telemetry.intakeAirTempC?.let { "${it.toInt()}°" } ?: "--")
             if (snapshot.config.hudLayout == HudLayout.TRACK_GFORCE) {
                 val pwrStr = if (snapshot.hasActiveStream && snapshot.derived.powerKw > 0.05) {
-                    String.format("%.1fkW", snapshot.derived.powerKw)
+                    String.format(java.util.Locale.US, "%.1fkW", snapshot.derived.powerKw)
                 } else "--"
                 MiniChip("PWR", pwrStr)
             } else {

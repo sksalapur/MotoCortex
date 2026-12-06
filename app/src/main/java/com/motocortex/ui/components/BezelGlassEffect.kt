@@ -67,7 +67,11 @@ fun Modifier.bezelGlassSheen(
     val sheenColor = lerp(Color.White, tintColor, 0.25f)
 
     this.drawWithCache {
-        val shaderBrush = cachedShader?.let { ShaderBrush(it) }
+        val shaderBrush = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && cachedShader != null) {
+            ShaderBrush(cachedShader)
+        } else {
+            null
+        }
         val fallbackBrush = if (shaderBrush == null) {
             val dx = sin(tiltRad) * size.width * 0.35f
             val dy = cos(tiltRad) * size.height * 0.35f

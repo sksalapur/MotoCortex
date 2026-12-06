@@ -165,7 +165,7 @@ fun HudThrottleStrip(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = throttlePct?.let { String.format("%.0f%%", it) } ?: "--%",
+                        text = throttlePct?.let { String.format(java.util.Locale.US, "%.0f%%", it) } ?: "--%",
                         color = if (throttlePct != null) barColor else colors.dimInk,
                         style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold).tabular()
                     )
@@ -180,9 +180,9 @@ fun HudThrottleStrip(
                     val pwrStr = if (!hasActiveStream || powerKw <= 0.05) {
                         "-- kW  •  -- Nm"
                     } else if (useKw) {
-                        "${String.format("%.1f", powerKw)} kW  •  ${String.format("%.1f", torqueNm)} Nm"
+                        "${String.format(java.util.Locale.US, "%.1f", powerKw)} kW  •  ${String.format(java.util.Locale.US, "%.1f", torqueNm)} Nm"
                     } else {
-                        "${String.format("%.1f", powerHp)} HP  •  ${String.format("%.1f", torqueNm)} Nm"
+                        "${String.format(java.util.Locale.US, "%.1f", powerHp)} HP  •  ${String.format(java.util.Locale.US, "%.1f", torqueNm)} Nm"
                     }
                     Text(
                         text = pwrStr,
@@ -218,7 +218,7 @@ fun formatMileageDisplay(snapshot: HudSnapshot): String {
         !snapshot.hasActiveStream -> "--"
         snapshot.ignitionState == IgnitionState.OFF -> "OFF"
         snapshot.isIdling -> "IDLE"
-        snapshot.rollingKmL != null -> String.format("%.1f", snapshot.rollingKmL)
+        snapshot.rollingKmL != null -> String.format(java.util.Locale.US, "%.1f", snapshot.rollingKmL)
         else -> "--"
     }
 }
@@ -227,8 +227,8 @@ fun formatDteDisplay(snapshot: HudSnapshot): Pair<String, String> {
     val dte = snapshot.dteKm
     val stored = snapshot.storedDteKm
     return when {
-        dte != null -> String.format("%.0f", dte) to "km left"
-        stored != null && stored > 0.0 -> "~${String.format("%.0f", stored)}" to "km (stored)"
+        dte != null -> String.format(java.util.Locale.US, "%.0f", dte) to "km left"
+        stored != null && stored > 0.0 -> "~${String.format(java.util.Locale.US, "%.0f", stored)}" to "km (stored)"
         else -> "--" to "km left"
     }
 }

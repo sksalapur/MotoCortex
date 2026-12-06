@@ -184,7 +184,7 @@ fun CalibrateMountScreen(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Roll offset: ${String.format("%.1f", state.rollOffset)}° · Pitch offset: ${String.format("%.1f", state.pitchOffset)}°",
+                                text = "Roll offset: ${String.format(java.util.Locale.US, "%.1f", state.rollOffset)}° · Pitch offset: ${String.format(java.util.Locale.US, "%.1f", state.pitchOffset)}°",
                                 color = colors.subInk,
                                 style = TextStyle(fontSize = 12.sp).tabular(),
                                 textAlign = TextAlign.Center
@@ -262,7 +262,7 @@ private fun AccelValue(axis: String, value: Float, modifier: Modifier = Modifier
         ) {
             Text(text = axis, color = colors.dimInk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(
-                text = String.format("%+.2f", value),
+                text = String.format(java.util.Locale.US, "%+.2f", value),
                 color = colors.accent,
                 style = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Black).tabular()
             )

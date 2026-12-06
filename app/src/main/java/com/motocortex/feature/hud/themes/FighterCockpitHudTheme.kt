@@ -107,7 +107,7 @@ fun FighterCockpitHudTheme(
                             )
                             AvionicsReadoutBox(
                                 "PEAK G",
-                                String.format("%.2fg", maxOf(snapshot.dailyPeaks.peakBrakingG, snapshot.dailyPeaks.peakLateralG)),
+                                String.format(java.util.Locale.US, "%.2fg", maxOf(snapshot.dailyPeaks.peakBrakingG, snapshot.dailyPeaks.peakLateralG)),
                                 colors.warn,
                                 Modifier.weight(1f),
                                 compact = true
@@ -248,7 +248,7 @@ private fun ArtificialHorizonHud(
                 else -> ""
             }
             Text(
-                text = "BANK ${String.format("%.1f", abs(leanAngleDeg))}° $bankDir",
+                text = "BANK ${String.format(java.util.Locale.US, "%.1f", abs(leanAngleDeg))}° $bankDir",
                 color = colors.accent,
                 style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold).tabular(),
                 modifier = Modifier
@@ -256,7 +256,7 @@ private fun ArtificialHorizonHud(
                     .padding(16.dp)
             )
             Text(
-                text = "G ${String.format("%+.2f", longitudinalG)}g",
+                text = "G ${String.format(java.util.Locale.US, "%+.2f", longitudinalG)}g",
                 color = colors.warn,
                 style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold).tabular(),
                 modifier = Modifier
@@ -296,8 +296,8 @@ private fun PowerThrustBars(
         AvionicsBarRow(
             label = if (snapshot.config.powerUnitKw) "POWER (kW)" else "POWER (HP)",
             valueText = if (!snapshot.hasActiveStream || snapshot.derived.powerKw <= 0.05) "--"
-            else if (snapshot.config.powerUnitKw) String.format("%.1f kW", snapshot.derived.powerKw)
-            else String.format("%.1f HP", snapshot.derived.powerHp),
+            else if (snapshot.config.powerUnitKw) String.format(java.util.Locale.US, "%.1f kW", snapshot.derived.powerKw)
+            else String.format(java.util.Locale.US, "%.1f HP", snapshot.derived.powerHp),
             fraction = pwrFrac,
             color = colors.accent,
             compact = compact
@@ -305,7 +305,7 @@ private fun PowerThrustBars(
         AvionicsBarRow(
             label = "TORQUE",
             valueText = if (!snapshot.hasActiveStream || snapshot.derived.torqueNm <= 0.1) "--"
-            else String.format("%.1f Nm", snapshot.derived.torqueNm),
+            else String.format(java.util.Locale.US, "%.1f Nm", snapshot.derived.torqueNm),
             fraction = trqFrac,
             color = colors.secondary,
             compact = compact

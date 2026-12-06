@@ -1,6 +1,7 @@
 package com.motocortex.domain.metrics
 
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import com.motocortex.BuildConfig
 import com.motocortex.core.bluetooth.ConnectionState
 import com.motocortex.core.bluetooth.Elm327Service
@@ -382,6 +383,7 @@ class DerivedMetricsEngine @Inject constructor(
 /**
  * Combined snapshot of all derived metrics from the engine.
  */
+@Immutable
 data class DerivedMetrics(
     // Fuel economy
     val instantKmL: Double? = null,

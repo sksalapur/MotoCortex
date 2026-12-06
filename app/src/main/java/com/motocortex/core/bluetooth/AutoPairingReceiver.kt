@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.core.content.IntentCompat
 
 /**
  * Automatically attempts to pair with ELM327 adapters using common PINs (1234, 0000).
@@ -25,7 +26,11 @@ class AutoPairingReceiver : BroadcastReceiver() {
     @SuppressLint("MissingPermission")
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == BluetoothDevice.ACTION_PAIRING_REQUEST) {
-            val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+            val device = IntentCompat.getParcelableExtra(
+                intent,
+                BluetoothDevice.EXTRA_DEVICE,
+                BluetoothDevice::class.java
+            )
             
             if (device != null) {
                 val name = device.name?.uppercase() ?: ""

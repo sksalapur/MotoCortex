@@ -1,9 +1,12 @@
 package com.motocortex.core.model
 
+import androidx.compose.runtime.Immutable
+
 /**
  * Holds the latest decoded values for ALL OBD-II PIDs, plus a per-field
  * last-updated timestamp for staleness detection.
  */
+@Immutable
 data class TelemetryState(
     // ── HUD Group ───────────────────────────────────────────────────
     val rpm: Double? = null,

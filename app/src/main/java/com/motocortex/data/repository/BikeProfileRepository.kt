@@ -7,6 +7,7 @@ import com.motocortex.data.local.entity.BikeProfileEntity
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -156,7 +157,7 @@ class BikeProfileRepository @Inject constructor(
                     for (bitIndex in 7 downTo 0) {
                         if (byte and (1 shl bitIndex) != 0) {
                             val pidNumber = startPid + (byteIndex * 8) + (7 - bitIndex)
-                            supportedPids.add(String.format("01%02X", pidNumber))
+                            supportedPids.add(String.format(Locale.US, "01%02X", pidNumber))
                         }
                     }
                 }

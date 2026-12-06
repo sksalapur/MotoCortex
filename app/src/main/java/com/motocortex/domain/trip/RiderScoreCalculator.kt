@@ -1,5 +1,6 @@
 package com.motocortex.domain.trip
 
+import androidx.compose.runtime.Immutable
 import com.motocortex.data.local.entity.TelemetrySampleEntity
 import org.json.JSONObject
 import javax.inject.Inject
@@ -165,6 +166,7 @@ class RiderScoreCalculator @Inject constructor() {
     }
 }
 
+@Immutable
 data class RiderScoreBreakdown(
     val smoothnessScore: Float,
     val disciplineScore: Float,
@@ -209,6 +211,7 @@ data class RiderScoreBreakdown(
     }
 }
 
+@Immutable
 data class RiderScore(
     val score: Float,
     val band: RiderBand,

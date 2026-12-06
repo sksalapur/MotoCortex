@@ -1,5 +1,6 @@
 package com.motocortex.data.local.entity
 
+import androidx.compose.runtime.Immutable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -11,6 +12,7 @@ import androidx.room.PrimaryKey
  * engine, speed-density fuel model, shift/warm-up thresholds, TPS bounds,
  * and persistent fuel/odometer state.
  */
+@Immutable
 @Entity(tableName = "bike_profiles")
 data class BikeProfileEntity(
     @PrimaryKey

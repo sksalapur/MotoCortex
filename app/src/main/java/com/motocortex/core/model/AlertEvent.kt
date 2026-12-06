@@ -1,10 +1,12 @@
 package com.motocortex.core.model
 
+import androidx.compose.runtime.Immutable
 import com.motocortex.domain.alerts.AlertPriority
 
 /**
  * Represents a rider-facing alert event triggered by the [AlertEngine].
  */
+@Immutable
 data class AlertEvent(
     val type: AlertType,
     val priority: AlertPriority,

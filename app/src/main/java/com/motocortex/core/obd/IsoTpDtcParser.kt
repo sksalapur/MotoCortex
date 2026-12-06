@@ -1,5 +1,6 @@
 package com.motocortex.core.obd
 
+import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 
 /**
@@ -20,6 +21,7 @@ object IsoTpDtcParser {
         PERMANENT("0A", "4A", "PERMANENT")
     }
 
+    @Immutable
     data class FreezeFrameSnapshot(
         val triggerDtc: String? = null,
         val rpm: Int? = null,

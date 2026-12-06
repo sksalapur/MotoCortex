@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -93,7 +94,7 @@ class AlertEngine @Inject constructor(
                                 AlertType.LEAN_CONDITION,
                                 AlertPriority.ADVISORY,
                                 "Lean Fuel Condition",
-                                "Long-term fuel trim +${String.format("%.1f", ltft)}% — Check for vacuum leaks or clogged injector.",
+                                "Long-term fuel trim +${String.format(Locale.US, "%.1f", ltft)}% — Check for vacuum leaks or clogged injector.",
                                 now
                             )
                         }
@@ -163,7 +164,7 @@ class AlertEngine @Inject constructor(
                         AlertType.BATTERY_WEAK,
                         AlertPriority.CRITICAL,
                         "Battery Weak!",
-                        "Cranking voltage ${String.format("%.1f", cranking.adjustedVoltage)}V — Battery may fail soon.",
+                        "Cranking voltage ${String.format(Locale.US, "%.1f", cranking.adjustedVoltage)}V — Battery may fail soon.",
                         now
                     )
                 }
@@ -176,14 +177,14 @@ class AlertEngine @Inject constructor(
                             AlertType.CHARGING_FAILURE,
                             AlertPriority.CRITICAL,
                             "Charging System Failure!",
-                            "Adjusted ${String.format("%.1f", charging.adjustedVoltage)}V at RPM — Inspect stator or RR unit.",
+                            "Adjusted ${String.format(Locale.US, "%.1f", charging.adjustedVoltage)}V at RPM — Inspect stator or RR unit.",
                             now
                         )
                         ChargingResult.OVERCHARGING -> tryFire(
                             AlertType.OVERCHARGING,
                             AlertPriority.ADVISORY,
                             "Overcharging Detected",
-                            "Adjusted ${String.format("%.1f", charging.adjustedVoltage)}V — Regulator/rectifier may be failing.",
+                            "Adjusted ${String.format(Locale.US, "%.1f", charging.adjustedVoltage)}V — Regulator/rectifier may be failing.",
                             now
                         )
                         ChargingResult.CHARGING_OK -> Unit

@@ -14,6 +14,7 @@ import com.motocortex.domain.trip.TripState
  * Normalized snapshot passed into each pluggable HUD theme so disconnect gating,
  * calibrated offsets, RIDE-mode clutter simplification, and sensor data stay identical across themes.
  */
+@androidx.compose.runtime.Immutable
 data class HudSnapshot(
     val connectionState: ConnectionState,
     val hasActiveStream: Boolean,

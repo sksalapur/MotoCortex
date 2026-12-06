@@ -90,14 +90,14 @@ class ExportManager @Inject constructor(
             appendLine("🏍️ MotoCortex Ride Summary")
             appendLine("━━━━━━━━━━━━━━━━━━━━━━━━━")
             appendLine("📅 $dateStr")
-            appendLine("📏 Distance: ${String.format("%.1f", trip.totalDistanceKm)} km")
+            appendLine("📏 Distance: ${String.format(Locale.US, "%.1f", trip.totalDistanceKm)} km")
             appendLine("⏱️ Duration: ${hours}h ${minutes}m")
-            appendLine("🚀 Max Speed: ${String.format("%.0f", trip.maxSpeedKmh)} km/h")
-            appendLine("📊 Avg Speed: ${String.format("%.0f", trip.averageSpeedKmh)} km/h")
-            appendLine("⛽ Mileage: ${String.format("%.1f", trip.averageMileageKmL)} km/L")
-            appendLine("💧 Fuel Used: ${String.format("%.2f", trip.totalFuelConsumedL)} L")
-            appendLine("🎯 Rider Style: $band (${String.format("%.0f", trip.riderAggressionScore)}/100)")
-            appendLine("↩️ Max Lean: ${String.format("%.1f", trip.maxLeanAngleDeg)}°")
+            appendLine("🚀 Max Speed: ${String.format(Locale.US, "%.0f", trip.maxSpeedKmh)} km/h")
+            appendLine("📊 Avg Speed: ${String.format(Locale.US, "%.0f", trip.averageSpeedKmh)} km/h")
+            appendLine("⛽ Mileage: ${String.format(Locale.US, "%.1f", trip.averageMileageKmL)} km/L")
+            appendLine("💧 Fuel Used: ${String.format(Locale.US, "%.2f", trip.totalFuelConsumedL)} L")
+            appendLine("🎯 Rider Style: $band (${String.format(Locale.US, "%.0f", trip.riderAggressionScore)}/100)")
+            appendLine("↩️ Max Lean: ${String.format(Locale.US, "%.1f", trip.maxLeanAngleDeg)}°")
             appendLine()
             appendLine("Recorded with MotoCortex — Open-source moto telemetry")
         }
@@ -136,7 +136,7 @@ class ExportManager @Inject constructor(
         Log.i(TAG, "Sharing: $fileName (${bytes.size} bytes)")
     }
 
-    private fun buildGpx(
+    internal fun buildGpx(
         trip: TripSummaryEntity,
         samples: List<TelemetrySampleEntity>
     ): String = buildString {
@@ -165,9 +165,9 @@ class ExportManager @Inject constructor(
             appendLine("""          <motocortex:speed>${sample.speedKmh}</motocortex:speed>""")
             appendLine("""          <motocortex:rpm>${sample.rpm}</motocortex:rpm>""")
             appendLine("""          <motocortex:coolant>${sample.coolantTempC}</motocortex:coolant>""")
-            appendLine("""          <motocortex:throttle>${String.format("%.1f", sample.throttlePct)}</motocortex:throttle>""")
+            appendLine("""          <motocortex:throttle>${String.format(Locale.US, "%.1f", sample.throttlePct)}</motocortex:throttle>""")
             sample.leanAngleDeg?.let {
-                appendLine("""          <motocortex:lean>${String.format("%.1f", it)}</motocortex:lean>""")
+                appendLine("""          <motocortex:lean>${String.format(Locale.US, "%.1f", it)}</motocortex:lean>""")
             }
             appendLine("""        </extensions>""")
             appendLine("""      </trkpt>""")
@@ -178,7 +178,7 @@ class ExportManager @Inject constructor(
         appendLine("""</gpx>""")
     }
 
-    private fun buildCsv(samples: List<TelemetrySampleEntity>): String = buildString {
+    internal fun buildCsv(samples: List<TelemetrySampleEntity>): String = buildString {
         // Header
         appendLine("timestamp,latitude,longitude,speed_kmh,rpm,coolant_c," +
                 "throttle_pct,engine_load_pct,instant_fuel_kml,lean_angle_deg")
@@ -191,10 +191,10 @@ class ExportManager @Inject constructor(
                 "${s.speedKmh}," +
                 "${s.rpm}," +
                 "${s.coolantTempC}," +
-                "${String.format("%.2f", s.throttlePct)}," +
-                "${String.format("%.2f", s.engineLoadPct)}," +
-                "${s.instantFuelRateKmL?.let { String.format("%.3f", it) } ?: ""}," +
-                "${s.leanAngleDeg?.let { String.format("%.2f", it) } ?: ""}"
+                "${String.format(Locale.US, "%.2f", s.throttlePct)}," +
+                "${String.format(Locale.US, "%.2f", s.engineLoadPct)}," +
+                "${s.instantFuelRateKmL?.let { String.format(Locale.US, "%.3f", it) } ?: ""}," +
+                "${s.leanAngleDeg?.let { String.format(Locale.US, "%.2f", it) } ?: ""}"
             )
         }
     }

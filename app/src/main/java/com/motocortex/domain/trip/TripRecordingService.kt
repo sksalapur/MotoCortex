@@ -37,11 +37,7 @@ class TripRecordingService : Service() {
 
         fun start(context: Context) {
             val intent = Intent(context, TripRecordingService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            context.startForegroundService(intent)
         }
 
         fun stop(context: Context) {
@@ -77,7 +73,8 @@ class TripRecordingService : Service() {
             }
         }
 
-        // Acquire partial wake lock — keeps CPU running with screen off
+        // Acquire partial wake lock — safely release any prior lock first
+        wakeLock?.let { if (it.isHeld) it.release() }
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = powerManager.newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK,
@@ -118,18 +115,16 @@ class TripRecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Trip Recording",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Shows while a trip is being recorded"
-                setShowBadge(false)
-            }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Trip Recording",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Shows while a trip is being recorded"
+            setShowBadge(false)
         }
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(channel)
     }
 
     private fun buildNotification(): Notification {
