@@ -143,7 +143,7 @@ fun PostRideSummaryScreen(
         // B. Key Stats Card
         // ═══════════════════════════════════════════════════════════
         SummaryCard(title = "Key Stats") {
-            val durationMs = trip.endTimestamp - trip.startTimestamp
+            val durationMs = max(0L, trip.endTimestamp - trip.startTimestamp)
             val hours = (durationMs / 3600000).toInt()
             val minutes = ((durationMs % 3600000) / 60000).toInt()
             val durationStr = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
@@ -176,15 +176,21 @@ fun PostRideSummaryScreen(
         // ═══════════════════════════════════════════════════════════
         SummaryCard(title = "Engine Health") {
             val maxCoolant = samples.maxOfOrNull { it.coolantTempC } ?: 0
+            val avgLoadValue = if (samples.isNotEmpty()) {
+                String.format("%.0f", samples.map { it.engineLoadPct.toDouble() }.average())
+            } else {
+                "--"
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 StatItem(
                     label = "Max Coolant",
-                    value = "$maxCoolant",
+                    value = if (samples.isNotEmpty()) "$maxCoolant" else "--",
                     unit = "°C",
                     valueColor = when {
+                        samples.isEmpty() -> TextDim
                         maxCoolant > 105 -> StatusRed
                         maxCoolant > 90 -> StatusAmber
                         else -> StatusGreen
@@ -192,12 +198,12 @@ fun PostRideSummaryScreen(
                 )
                 StatItem(
                     label = "Avg Load",
-                    value = String.format("%.0f", samples.map { it.engineLoadPct.toDouble() }.average()),
+                    value = avgLoadValue,
                     unit = "%"
                 )
                 StatItem(
                     label = "Max RPM",
-                    value = "${samples.maxOfOrNull { it.rpm } ?: 0}",
+                    value = if (samples.isNotEmpty()) "${samples.maxOf { it.rpm }}" else "--",
                     unit = "rpm"
                 )
             }

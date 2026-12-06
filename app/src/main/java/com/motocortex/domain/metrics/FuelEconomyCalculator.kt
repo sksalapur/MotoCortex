@@ -2,93 +2,130 @@ package com.motocortex.domain.metrics
 
 import java.util.ArrayDeque
 
+enum class AirflowSource {
+    SENSOR_MAF,
+    SPEED_DENSITY,
+    UNAVAILABLE
+}
+
 /**
- * Calculates fuel economy metrics from MAF and Speed telemetry data.
- *
- * ## Formulas (SAE J1979 / stoichiometric gasoline)
- * - Instant fuel flow:  `(MAF × 3600) / (14.7 × 710)` → L/hr
- *   where 14.7 = stoichiometric AFR for gasoline, 710 = gasoline density g/L
- * - Instant mileage:    `Speed / fuelFlowLhr` → km/L
- * - Trip accumulator:   `totalFuelL += (fuelFlowLhr / 3600) × sampleIntervalSec`
- * - DTE:                `(tankCapacity - totalFuelL) × tripAverageKmL`
- *
- * ## Smoothing
- * Maintains a 5-second rolling average buffer (15 samples at ~3 Hz)
- * to dampen throttle-induced spikes in the displayed mileage.
- *
- * ## Idle handling
- * When speed = 0, returns null for mileage values to avoid corrupting
- * averages. The UI should display "Idling" instead of a number.
+ * Calculates fuel economy, persistent tank level, and Distance-to-Empty (DTE)
+ * from MAF sensor telemetry or Speed-Density airflow fallback (MAP + IAT + RPM
+ * + displacement + RPM-dependent Volumetric Efficiency + STFT/LTFT fuel trims).
  */
 class FuelEconomyCalculator(
-    private val tankCapacityL: Double
+    private var tankCapacityL: Double,
+    private var displacementCc: Double = 225.9,
+    private var veCorrectionFactor: Double = 1.0,
+    initialRemainingFuelL: Double = tankCapacityL,
+    private var baselineMileageKmL: Double = 40.0
 ) {
     companion object {
-        /** Stoichiometric air-fuel ratio for gasoline. */
         private const val STOICH_AFR = 14.7
-
-        /** Gasoline density in grams per liter. */
         private const val FUEL_DENSITY_GPL = 710.0
-
-        /** Rolling average buffer size: 15 samples ≈ 5 seconds at 3 Hz. */
+        private const val R_SPECIFIC_AIR = 0.287058 // kPa * L / (g * K)
+        private const val DEFAULT_IAT_C = 30.0
         private const val ROLLING_BUFFER_SIZE = 15
+
+        /**
+         * RPM-indexed volumetric efficiency curve for single-cylinder 4-stroke air/oil-cooled motorcycle.
+         */
+        fun volumetricEfficiency(rpm: Double): Double {
+            return when {
+                rpm <= 0.0 -> 0.0
+                rpm <= 1500.0 -> 0.68
+                rpm <= 3000.0 -> 0.68 + ((rpm - 1500.0) / 1500.0) * (0.78 - 0.68)
+                rpm <= 5500.0 -> 0.78 + ((rpm - 3000.0) / 2500.0) * (0.88 - 0.78)
+                rpm <= 7500.0 -> 0.88 - ((rpm - 5500.0) / 2000.0) * (0.88 - 0.84)
+                else -> (0.84 - ((rpm - 7500.0) / 1500.0) * (0.84 - 0.76)).coerceAtLeast(0.72)
+            }
+        }
     }
 
-    // ── Rolling average buffer ──────────────────────────────────────
-
     private val rollingBuffer = ArrayDeque<Double>(ROLLING_BUFFER_SIZE)
-
-    // ── Trip accumulators ───────────────────────────────────────────
 
     private var tripTotalFuelL: Double = 0.0
     private var tripTotalDistanceKm: Double = 0.0
     private var lastSampleTimeMs: Long = 0L
+    private var remainingFuelL: Double = initialRemainingFuelL.coerceIn(0.0, tankCapacityL)
 
-    // ── Exposed values ──────────────────────────────────────────────
-
-    /**
-     * Latest computed fuel economy snapshot.
-     * Updated on each call to [update].
-     */
-    var currentSnapshot: FuelEconomySnapshot = FuelEconomySnapshot()
+    var currentSnapshot: FuelEconomySnapshot = FuelEconomySnapshot(remainingFuelL = remainingFuelL)
         private set
 
-    /**
-     * Updates fuel economy calculations with new telemetry data.
-     *
-     * @param mafGps MAF sensor reading in grams per second. Null if unavailable.
-     * @param speedKmh Vehicle speed in km/h.
-     * @param timestampMs Current timestamp in milliseconds.
-     * @return The updated [FuelEconomySnapshot], or snapshot with null mileage if idling.
-     */
-    fun update(mafGps: Double?, speedKmh: Double?, timestampMs: Long): FuelEconomySnapshot {
-        // If MAF is unavailable, can't compute anything
-        if (mafGps == null || mafGps <= 0.0) {
+    fun updateProfileParameters(
+        tankCapacityL: Double,
+        displacementCc: Double,
+        veCorrectionFactor: Double,
+        baselineMileageKmL: Double,
+        remainingFuelL: Double? = null
+    ) {
+        this.tankCapacityL = tankCapacityL.coerceAtLeast(1.0)
+        this.displacementCc = displacementCc.coerceAtLeast(50.0)
+        this.veCorrectionFactor = veCorrectionFactor.coerceIn(0.5, 1.5)
+        this.baselineMileageKmL = baselineMileageKmL.coerceAtLeast(5.0)
+        if (remainingFuelL != null) {
+            this.remainingFuelL = remainingFuelL.coerceIn(0.0, this.tankCapacityL)
+        } else {
+            this.remainingFuelL = this.remainingFuelL.coerceIn(0.0, this.tankCapacityL)
+        }
+    }
+
+    fun setRemainingFuel(litres: Double) {
+        remainingFuelL = litres.coerceIn(0.0, tankCapacityL)
+        currentSnapshot = currentSnapshot.copy(
+            remainingFuelL = remainingFuelL,
+            dteKm = computeDte()
+        )
+    }
+
+    fun update(
+        mafGps: Double?,
+        speedKmh: Double?,
+        timestampMs: Long,
+        mapKpa: Double? = null,
+        intakeAirTempC: Double? = null,
+        rpm: Double? = null,
+        stftPct: Double? = null,
+        ltftPct: Double? = null
+    ): FuelEconomySnapshot {
+        val airflow = resolveAirflowAndFuelRate(
+            mafGps = mafGps,
+            mapKpa = mapKpa,
+            intakeAirTempC = intakeAirTempC,
+            rpm = rpm,
+            stftPct = stftPct,
+            ltftPct = ltftPct
+        )
+
+        if (airflow.source == AirflowSource.UNAVAILABLE || airflow.fuelFlowLhr <= 0.0) {
             currentSnapshot = currentSnapshot.copy(
                 instantKmL = null,
                 rollingAverageKmL = null,
-                isIdling = speedKmh == null || speedKmh < 1.0
+                fuelFlowLhr = 0.0,
+                airflowSource = AirflowSource.UNAVAILABLE,
+                estimatedMafGps = 0.0,
+                remainingFuelL = remainingFuelL,
+                dteKm = computeDte(),
+                isIdling = speedKmh != null && speedKmh < 1.0 && (rpm != null && rpm > 200.0)
             )
             return currentSnapshot
         }
 
-        // Calculate instant fuel flow rate
-        val fuelFlowLhr = (mafGps * 3600.0) / (STOICH_AFR * FUEL_DENSITY_GPL)
+        val fuelFlowLhr = airflow.fuelFlowLhr
 
-        // Accumulate trip fuel consumption
         if (lastSampleTimeMs > 0L) {
             val intervalSec = (timestampMs - lastSampleTimeMs) / 1000.0
-            if (intervalSec in 0.01..5.0) { // Guard against stale/bad timestamps
-                tripTotalFuelL += (fuelFlowLhr / 3600.0) * intervalSec
+            if (intervalSec in 0.01..5.0) {
+                val deltaFuel = (fuelFlowLhr / 3600.0) * intervalSec
+                tripTotalFuelL += deltaFuel
+                remainingFuelL = (remainingFuelL - deltaFuel).coerceAtLeast(0.0)
 
-                // Accumulate distance
                 val speed = speedKmh ?: 0.0
                 tripTotalDistanceKm += (speed / 3600.0) * intervalSec
             }
         }
         lastSampleTimeMs = timestampMs
 
-        // When speed = 0: return null mileage (UI shows "Idling")
         if (speedKmh == null || speedKmh < 1.0) {
             currentSnapshot = currentSnapshot.copy(
                 instantKmL = null,
@@ -96,16 +133,17 @@ class FuelEconomyCalculator(
                 fuelFlowLhr = fuelFlowLhr,
                 tripTotalFuelL = tripTotalFuelL,
                 tripAverageKmL = computeTripAverage(),
+                remainingFuelL = remainingFuelL,
                 dteKm = computeDte(),
-                isIdling = true
+                isIdling = true,
+                airflowSource = airflow.source,
+                estimatedMafGps = airflow.effectiveMafGps
             )
             return currentSnapshot
         }
 
-        // Calculate instant mileage
         val instantKmL = if (fuelFlowLhr > 0.001) speedKmh / fuelFlowLhr else null
 
-        // Update rolling buffer
         if (instantKmL != null && instantKmL > 0.0 && instantKmL < 200.0) {
             rollingBuffer.addLast(instantKmL)
             if (rollingBuffer.size > ROLLING_BUFFER_SIZE) {
@@ -113,11 +151,7 @@ class FuelEconomyCalculator(
             }
         }
 
-        // Compute rolling average
-        val rollingAvg = if (rollingBuffer.isNotEmpty()) {
-            rollingBuffer.average()
-        } else null
-
+        val rollingAvg = if (rollingBuffer.isNotEmpty()) rollingBuffer.average() else null
         val tripAvg = computeTripAverage()
         val dte = computeDte()
 
@@ -127,21 +161,61 @@ class FuelEconomyCalculator(
             fuelFlowLhr = fuelFlowLhr,
             tripAverageKmL = tripAvg,
             tripTotalFuelL = tripTotalFuelL,
+            remainingFuelL = remainingFuelL,
             dteKm = dte,
-            isIdling = false
+            isIdling = false,
+            airflowSource = airflow.source,
+            estimatedMafGps = airflow.effectiveMafGps
         )
         return currentSnapshot
     }
 
-    /**
-     * Resets the trip accumulators. Called when a new trip begins.
-     */
+    private data class ResolvedAirflow(
+        val effectiveMafGps: Double,
+        val fuelFlowLhr: Double,
+        val source: AirflowSource
+    )
+
+    private fun resolveAirflowAndFuelRate(
+        mafGps: Double?,
+        mapKpa: Double?,
+        intakeAirTempC: Double?,
+        rpm: Double?,
+        stftPct: Double?,
+        ltftPct: Double?
+    ): ResolvedAirflow {
+        if (mafGps != null && mafGps > 0.0) {
+            val fuelFlow = (mafGps * 3600.0) / (STOICH_AFR * FUEL_DENSITY_GPL)
+            return ResolvedAirflow(mafGps, fuelFlow, AirflowSource.SENSOR_MAF)
+        }
+
+        if (mapKpa != null && mapKpa > 0.0 && rpm != null && rpm > 0.0) {
+            val displacementL = displacementCc / 1000.0
+            val tempK = ((intakeAirTempC ?: DEFAULT_IAT_C) + 273.15).coerceAtLeast(200.0)
+            val airDensityGpL = mapKpa / (R_SPECIFIC_AIR * tempK)
+            val theoreticalVolFlowLps = displacementL * (rpm / 120.0)
+            val ve = volumetricEfficiency(rpm) * veCorrectionFactor
+            val mafEst = (airDensityGpL * theoreticalVolFlowLps * ve).coerceAtLeast(0.0)
+
+            val trimMultiplier = (1.0 + ((stftPct ?: 0.0) + (ltftPct ?: 0.0)) / 100.0)
+                .coerceIn(0.75, 1.35)
+            val fuelFlow = ((mafEst * 3600.0) / (STOICH_AFR * FUEL_DENSITY_GPL)) * trimMultiplier
+
+            return ResolvedAirflow(mafEst, fuelFlow, AirflowSource.SPEED_DENSITY)
+        }
+
+        return ResolvedAirflow(0.0, 0.0, AirflowSource.UNAVAILABLE)
+    }
+
     fun resetTrip() {
         tripTotalFuelL = 0.0
         tripTotalDistanceKm = 0.0
         lastSampleTimeMs = 0L
         rollingBuffer.clear()
-        currentSnapshot = FuelEconomySnapshot()
+        currentSnapshot = FuelEconomySnapshot(
+            remainingFuelL = remainingFuelL,
+            dteKm = computeDte()
+        )
     }
 
     private fun computeTripAverage(): Double? {
@@ -150,35 +224,27 @@ class FuelEconomyCalculator(
         } else null
     }
 
-    private fun computeDte(): Double? {
-        val avgKmL = computeTripAverage() ?: return null
-        val remainingFuel = tankCapacityL - tripTotalFuelL
-        return if (remainingFuel > 0) remainingFuel * avgKmL else 0.0
+    private fun computeDte(): Double {
+        val tripAvg = computeTripAverage()
+        val smoothedAvgKmL = if (tripAvg != null && tripTotalDistanceKm > 0.25) {
+            val tripWeight = (tripTotalDistanceKm / 3.0).coerceIn(0.25, 1.0)
+            tripWeight * tripAvg + (1.0 - tripWeight) * baselineMileageKmL
+        } else {
+            baselineMileageKmL
+        }
+        return (remainingFuelL * smoothedAvgKmL).coerceAtLeast(0.0)
     }
 }
 
-/**
- * Immutable snapshot of all fuel economy metrics at a point in time.
- */
 data class FuelEconomySnapshot(
-    /** Instantaneous mileage in km/L. Null when idling or MAF unavailable. */
     val instantKmL: Double? = null,
-
-    /** 5-second rolling average mileage in km/L. Null when insufficient data. */
     val rollingAverageKmL: Double? = null,
-
-    /** Current fuel flow rate in liters per hour. */
     val fuelFlowLhr: Double = 0.0,
-
-    /** Trip-accumulated average mileage in km/L. Null before first movement. */
     val tripAverageKmL: Double? = null,
-
-    /** Total fuel consumed this trip in liters. */
     val tripTotalFuelL: Double = 0.0,
-
-    /** Distance to empty in km. Null if average unavailable. */
+    val remainingFuelL: Double = 0.0,
     val dteKm: Double? = null,
-
-    /** Whether the vehicle is currently idling (speed ≈ 0). */
-    val isIdling: Boolean = false
+    val isIdling: Boolean = false,
+    val airflowSource: AirflowSource = AirflowSource.UNAVAILABLE,
+    val estimatedMafGps: Double = 0.0
 )

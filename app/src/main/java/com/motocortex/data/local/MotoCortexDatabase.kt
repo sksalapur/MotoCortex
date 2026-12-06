@@ -3,40 +3,42 @@ package com.motocortex.data.local
 import android.content.Context
 import android.util.Log
 import androidx.room.Database
-import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.motocortex.data.local.dao.BikeProfileDao
 import com.motocortex.data.local.dao.DtcDao
+import com.motocortex.data.local.dao.DtcHistoryDao
+import com.motocortex.data.local.dao.FuelLogDao
+import com.motocortex.data.local.dao.PerformanceRunDao
+import com.motocortex.data.local.dao.ServiceRecordDao
 import com.motocortex.data.local.dao.TelemetryDao
 import com.motocortex.data.local.dao.TripDao
 import com.motocortex.data.local.entity.BikeProfileEntity
 import com.motocortex.data.local.entity.DtcEntity
+import com.motocortex.data.local.entity.DtcHistoryEntity
+import com.motocortex.data.local.entity.FuelLogEntity
+import com.motocortex.data.local.entity.PerformanceRunEntity
+import com.motocortex.data.local.entity.ServiceRecordEntity
 import com.motocortex.data.local.entity.TelemetrySampleEntity
 import com.motocortex.data.local.entity.TripSummaryEntity
 import org.json.JSONArray
 
 /**
- * Room database for MotoCortex.
- *
- * Contains 4 tables:
- * - [TripSummaryEntity] — aggregated ride statistics
- * - [TelemetrySampleEntity] — per-second telemetry samples
- * - [DtcEntity] — DTC trouble code lookup table (seeded from JSON)
- * - [BikeProfileEntity] — per-bike configuration profiles
- *
- * On first creation, the [DtcSeedCallback] populates the DTC table
- * from `assets/dtc_codes.json`.
+ * Room database for MotoCortex (schema version 2).
  */
 @Database(
     entities = [
         TripSummaryEntity::class,
         TelemetrySampleEntity::class,
         DtcEntity::class,
-        BikeProfileEntity::class
+        BikeProfileEntity::class,
+        FuelLogEntity::class,
+        DtcHistoryEntity::class,
+        PerformanceRunEntity::class,
+        ServiceRecordEntity::class
     ],
-    version = 1,
-    exportSchema = false
+    version = 2,
+    exportSchema = true
 )
 abstract class MotoCortexDatabase : RoomDatabase() {
 
@@ -44,6 +46,10 @@ abstract class MotoCortexDatabase : RoomDatabase() {
     abstract fun telemetryDao(): TelemetryDao
     abstract fun dtcDao(): DtcDao
     abstract fun bikeProfileDao(): BikeProfileDao
+    abstract fun fuelLogDao(): FuelLogDao
+    abstract fun dtcHistoryDao(): DtcHistoryDao
+    abstract fun performanceRunDao(): PerformanceRunDao
+    abstract fun serviceRecordDao(): ServiceRecordDao
 
     companion object {
         const val DATABASE_NAME = "motocortex.db"
@@ -51,11 +57,8 @@ abstract class MotoCortexDatabase : RoomDatabase() {
 }
 
 /**
- * Room callback that seeds the DTC table from `assets/dtc_codes.json`
+ * Room callback that seeds the DTC lookup table from `assets/dtc_codes.json`
  * on first database creation.
- *
- * Uses raw SQL inserts via [SupportSQLiteDatabase] since DAOs are not
- * available during the callback lifecycle.
  */
 class DtcSeedCallback(private val context: Context) : RoomDatabase.Callback() {
 

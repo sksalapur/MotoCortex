@@ -9,6 +9,9 @@ import com.motocortex.domain.alerts.AlertEngine
 import com.motocortex.domain.metrics.DerivedMetrics
 import com.motocortex.domain.metrics.DerivedMetricsEngine
 import com.motocortex.domain.trip.AutoStopPrompt
+import com.motocortex.domain.trip.DailyPeaks
+import com.motocortex.domain.trip.SensorData
+import com.motocortex.domain.trip.SensorFusionManager
 import com.motocortex.domain.trip.TripManager
 import com.motocortex.domain.trip.TripState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,37 +21,27 @@ import javax.inject.Inject
 
 /**
  * ViewModel for the HUD screen.
- *
- * Exposes connection state, live telemetry data, derived metrics,
- * alert events, and trip recording state for the riding-mode HUD.
  */
 @HiltViewModel
 class HudViewModel @Inject constructor(
     private val elm327Service: Elm327Service,
     private val derivedMetricsEngine: DerivedMetricsEngine,
     private val alertEngine: AlertEngine,
-    private val tripManager: TripManager
+    private val tripManager: TripManager,
+    private val sensorFusionManager: SensorFusionManager
 ) : ViewModel() {
 
-    /** Observable connection lifecycle state. */
     val connectionState: StateFlow<ConnectionState> = elm327Service.connectionState
-
-    /** Live telemetry values for all PIDs with per-field timestamps. */
     val telemetryState: StateFlow<TelemetryState> = elm327Service.telemetryState
-
-    /** Derived metrics: fuel economy, gear, battery health, clutch slip. */
     val derivedMetrics: StateFlow<DerivedMetrics> = derivedMetricsEngine.derivedMetrics
-
-    /** Alert events from the alert engine. */
     val alerts: SharedFlow<AlertEvent> = alertEngine.alerts
-
-    /** Trip recording state. */
     val tripState: StateFlow<TripState> = tripManager.tripState
-
-    /** Auto-stop prompts. */
     val autoStopPrompt: SharedFlow<AutoStopPrompt> = tripManager.autoStopPrompt
+    val sensorData: StateFlow<SensorData> = sensorFusionManager.sensorData
+    val dailyPeaks: StateFlow<DailyPeaks> = sensorFusionManager.dailyPeaks
 
     fun startTrip() = tripManager.startTrip()
     fun stopTrip() = tripManager.stopTrip()
     fun keepRecording() = tripManager.keepRecording()
+    fun resetDailyPeaks() = sensorFusionManager.resetDailyPeaks()
 }

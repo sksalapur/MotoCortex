@@ -176,6 +176,39 @@ fun EngineHealthScreen(
                 minLimit = 0.0,
                 maxLimit = 80.0
             )
+            HealthRow(
+                label = "Estimated Tank Level",
+                value = derived.remainingFuelL?.let { String.format("%.2f", it) } ?: "–",
+                unit = "L",
+                status = HealthStatus.OK,
+                rawValue = derived.remainingFuelL,
+                minLimit = 0.0,
+                maxLimit = 20.0
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // ── Power & Torque Output ─────────────────────────────────────
+        HealthSection("Estimated Output") {
+            HealthRow(
+                label = "Brake Power",
+                value = if (derived.powerKw > 0.05) String.format("%.1f", derived.powerKw) else "–",
+                unit = "kW (${String.format("%.1f", derived.powerHp)} HP)",
+                status = HealthStatus.OK,
+                rawValue = if (derived.powerKw > 0.0) derived.powerKw else null,
+                minLimit = 0.0,
+                maxLimit = 30.0
+            )
+            HealthRow(
+                label = "Engine Torque",
+                value = if (derived.torqueNm > 0.1) String.format("%.1f", derived.torqueNm) else "–",
+                unit = "Nm",
+                status = HealthStatus.OK,
+                rawValue = if (derived.torqueNm > 0.0) derived.torqueNm else null,
+                minLimit = 0.0,
+                maxLimit = 35.0
+            )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -215,15 +248,39 @@ fun EngineHealthScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         // ── Electrical ────────────────────────────────────────────────
+        val correctedVoltage = derived.correctedBatteryVoltageV ?: telemetry.batteryVoltage
         HealthSection("Electrical") {
             HealthRow(
-                label = "Battery Voltage",
-                value = telemetry.batteryVoltage?.let { String.format("%.2f", it) } ?: "–",
+                label = "Battery Voltage (Calibrated)",
+                value = correctedVoltage?.let { String.format("%.2f", it) } ?: "–",
                 unit = "V",
-                status = batteryStatus(telemetry.batteryVoltage),
-                rawValue = telemetry.batteryVoltage,
+                status = batteryStatus(correctedVoltage),
+                rawValue = correctedVoltage,
                 minLimit = 10.0,
                 maxLimit = 16.0
+            )
+            HealthRow(
+                label = "ECU Voltage (PID 0142)",
+                value = derived.ecuVoltageV?.let { String.format("%.2f", it) } ?: "–",
+                unit = "V",
+                status = batteryStatus(derived.ecuVoltageV),
+                rawValue = derived.ecuVoltageV,
+                minLimit = 10.0,
+                maxLimit = 16.0
+            )
+            HealthRow(
+                label = "Wiring Voltage Delta",
+                value = derived.wiringVoltageDeltaV?.let { String.format("%+.2f", it) } ?: "–",
+                unit = "V",
+                status = when {
+                    derived.wiringVoltageDeltaV == null -> HealthStatus.UNKNOWN
+                    kotlin.math.abs(derived.wiringVoltageDeltaV!!) > 0.6 -> HealthStatus.WARN
+                    else -> HealthStatus.OK
+                },
+                rawValue = derived.wiringVoltageDeltaV,
+                minLimit = -1.5,
+                maxLimit = 1.5,
+                centerZero = true
             )
         }
 

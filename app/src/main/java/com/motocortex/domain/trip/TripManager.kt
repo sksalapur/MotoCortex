@@ -18,13 +18,13 @@ import com.motocortex.data.local.dao.TripDao
 import com.motocortex.data.local.entity.TelemetrySampleEntity
 import com.motocortex.data.local.entity.TripSummaryEntity
 import com.motocortex.domain.metrics.DerivedMetricsEngine
-
-
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,26 +34,20 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.cos
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Manages the trip recording lifecycle: start, sample telemetry at 1 Hz,
- * batch-insert to Room every 10 seconds, accumulate running totals,
- * and finalize on stop.
- *
- * Integrates GPS via [FusedLocationProviderClient] at 1-second intervals.
- *
- * ## Auto-stop logic
- * If RPM == 0 for >60 consecutive seconds during recording,
- * emits an [AutoStopPrompt]. If no response after 3 minutes total, auto-stops.
+ * Manages the trip recording lifecycle: start, 1 Hz Room batch sampling,
+ * GPS location tracking, peak metrics accumulation, and race-free finalization.
  */
 @Singleton
 class TripManager @Inject constructor(
@@ -69,13 +63,11 @@ class TripManager @Inject constructor(
     companion object {
         private const val TAG = "TripManager"
         private const val BATCH_SIZE = 10
-        private const val AUTO_STOP_PROMPT_MS = 60_000L    // 1 minute
-        private const val AUTO_STOP_FORCE_MS = 180_000L    // 3 minutes
+        private const val AUTO_STOP_PROMPT_MS = 60_000L
+        private const val AUTO_STOP_FORCE_MS = 180_000L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    // ── Observable state ─────────────────────────────────────────────
 
     private val _tripState = MutableStateFlow<TripState>(TripState.Idle)
     val tripState: StateFlow<TripState> = _tripState.asStateFlow()
@@ -83,15 +75,18 @@ class TripManager @Inject constructor(
     private val _autoStopPrompt = MutableSharedFlow<AutoStopPrompt>(replay = 0, extraBufferCapacity = 1)
     val autoStopPrompt: SharedFlow<AutoStopPrompt> = _autoStopPrompt.asSharedFlow()
 
-    // ── Internal state ───────────────────────────────────────────────
-
     private var recordingJob: Job? = null
     private var autoStopJob: Job? = null
+    private var idleResetJob: Job? = null
     private var locationCallback: LocationCallback? = null
     private var fusedLocationClient: FusedLocationProviderClient? = null
 
+    @Volatile
+    private var isStopping = false
+
     // Accumulators
     private var currentTripId: String? = null
+    private var activeBikeProfileId: String = "default"
     private var tripStartTime = 0L
     private var totalDistanceKm = 0.0
     private var maxSpeedKmh = 0.0
@@ -102,15 +97,17 @@ class TripManager @Inject constructor(
     private var lastLon: Double? = null
     private var lastLocation: Location? = null
     private var maxLeanAngle = 0f
+    private var peakPowerKw = 0f
+    private var peakTorqueNm = 0f
+    private var maxBrakingG = 0f
+    private var maxLateralG = 0f
 
-    // ── Public API ───────────────────────────────────────────────────
-
-    /**
-     * Starts a new trip recording session.
-     */
     @SuppressLint("MissingPermission")
     fun startTrip() {
-        if (_tripState.value is TripState.Recording) return
+        if (_tripState.value is TripState.Recording || isStopping) return
+
+        idleResetJob?.cancel()
+        idleResetJob = null
 
         val tripId = UUID.randomUUID().toString()
         currentTripId = tripId
@@ -126,13 +123,16 @@ class TripManager @Inject constructor(
         lastLon = null
         lastLocation = null
         maxLeanAngle = 0f
+        peakPowerKw = 0f
+        peakTorqueNm = 0f
+        maxBrakingG = 0f
+        maxLateralG = 0f
 
-        // Reset fuel calculator for new trip
         derivedMetricsEngine.resetForNewTrip()
 
-        // Create initial trip summary in Room
         scope.launch {
             val profileId = bikeProfileDao.getActiveOnce()?.profileId ?: "default"
+            activeBikeProfileId = profileId
             tripDao.insert(
                 TripSummaryEntity(
                     tripId = tripId,
@@ -148,19 +148,10 @@ class TripManager @Inject constructor(
             )
         }
 
-        // Start GPS tracking
         startGpsTracking()
-
-        // Start phone sensor tracking
         sensorFusionManager.startListening()
-
-        // Start telemetry sampling coroutine
         startSampling(tripId)
-
-        // Start auto-stop detection
         startAutoStopDetection()
-
-        // Keep recording alive with screen off
         TripRecordingService.start(context)
 
         _tripState.value = TripState.Recording(
@@ -175,31 +166,51 @@ class TripManager @Inject constructor(
     }
 
     /**
-     * Stops the current trip and finalizes the summary.
+     * Stops the current trip, flushes buffered telemetry cleanly inside [NonCancellable],
+     * updates the Room summary and active bike odometer, and ONLY then emits [TripState.Ended].
      */
     fun stopTrip() {
         val tripId = currentTripId ?: return
+        if (isStopping) return
+        isStopping = true
 
-        recordingJob?.cancel()
+        val activeRecordingJob = recordingJob
+        recordingJob = null
         autoStopJob?.cancel()
-        stopGpsTracking()
-        sensorFusionManager.stopListening()
+        autoStopJob = null
 
-        // Finalize trip summary + compute rider score
         scope.launch {
-            val endTime = System.currentTimeMillis()
-            val avgSpeed = if (speedSamples > 0) sumSpeed / speedSamples else 0.0
-            val avgMileage = if (totalFuelL > 0.01) totalDistanceKm / totalFuelL else 0.0
+            try {
+                activeRecordingJob?.cancelAndJoin()
+                stopGpsTracking()
+                sensorFusionManager.stopListening()
 
-            // Compute rider score from recorded telemetry
-            val samples = telemetryDao.getByTripIdOnce(tripId)
-            val riderScore = riderScoreCalculator.calculateScore(
-                samples = samples,
-                tripAverageKmL = avgMileage
-            )
+                val endTime = System.currentTimeMillis()
+                val avgSpeed = if (speedSamples > 0) sumSpeed / speedSamples else 0.0
+                val avgMileage = if (totalFuelL > 0.01) totalDistanceKm / totalFuelL else 0.0
 
-            val existing = tripDao.getById(tripId)
-            if (existing != null) {
+                val samples = telemetryDao.getByTripIdOnce(tripId)
+                val profile = bikeProfileDao.getByIdOnce(activeBikeProfileId)
+                    ?: bikeProfileDao.getActiveOnce()
+
+                val riderScore = riderScoreCalculator.calculateScore(
+                    samples = samples,
+                    tripAverageKmL = avgMileage,
+                    baselineKmL = profile?.baselineMileageKmL ?: 40.0
+                )
+
+                val existing = tripDao.getById(tripId) ?: TripSummaryEntity(
+                    tripId = tripId,
+                    bikeProfileId = activeBikeProfileId,
+                    startTimestamp = tripStartTime,
+                    endTimestamp = endTime,
+                    totalDistanceKm = totalDistanceKm,
+                    averageSpeedKmh = avgSpeed,
+                    maxSpeedKmh = maxSpeedKmh,
+                    totalFuelConsumedL = totalFuelL,
+                    averageMileageKmL = avgMileage
+                )
+
                 tripDao.insert(
                     existing.copy(
                         endTimestamp = endTime,
@@ -208,41 +219,55 @@ class TripManager @Inject constructor(
                         maxSpeedKmh = maxSpeedKmh,
                         totalFuelConsumedL = totalFuelL,
                         averageMileageKmL = avgMileage,
-                        maxLeanAngleDeg = maxLeanAngle,
+                        maxLeanAngleDeg = max(maxLeanAngle, riderScore.maxLeanAngle),
+                        peakPowerKw = peakPowerKw,
+                        peakTorqueNm = peakTorqueNm,
+                        maxBrakingG = maxBrakingG,
+                        maxLateralG = maxLateralG,
                         riderAggressionScore = riderScore.score
                     )
                 )
+
+                // Sync burned fuel & odometer back onto active profile
+                if (profile != null) {
+                    val currentFuel = derivedMetricsEngine.derivedMetrics.value.remainingFuelL
+                        ?: (profile.remainingFuelL - totalFuelL).coerceAtLeast(0.0)
+                    bikeProfileDao.update(
+                        profile.copy(
+                            remainingFuelL = currentFuel,
+                            currentOdometerKm = profile.currentOdometerKm + totalDistanceKm
+                        )
+                    )
+                }
+
+                Log.i(
+                    TAG,
+                    "Trip ended: $tripId — ${String.format("%.1f", totalDistanceKm)} km, " +
+                        "${String.format("%.1f", avgSpeed)} km/h avg, " +
+                        "${String.format("%.2f", totalFuelL)} L fuel"
+                )
+
+                _tripState.value = TripState.Ended(tripId)
+            } finally {
+                TripRecordingService.stop(context)
+                currentTripId = null
+                isStopping = false
+
+                idleResetJob?.cancel()
+                idleResetJob = scope.launch {
+                    delay(500)
+                    if (_tripState.value is TripState.Ended) {
+                        _tripState.value = TripState.Idle
+                    }
+                }
             }
-
-            Log.i(TAG, "Trip ended: $tripId — " +
-                    "${String.format("%.1f", totalDistanceKm)} km, " +
-                    "${String.format("%.1f", avgSpeed)} km/h avg, " +
-                    "${String.format("%.2f", totalFuelL)} L fuel")
         }
-
-        _tripState.value = TripState.Ended(tripId)
-
-        // Stop foreground service + release wakelock
-        TripRecordingService.stop(context)
-        // Auto-reset to Idle after a short delay
-        scope.launch {
-            delay(500)
-            _tripState.value = TripState.Idle
-        }
-
-        currentTripId = null
     }
 
-    /**
-     * Called when the user dismisses the auto-stop prompt ("Keep Recording").
-     */
     fun keepRecording() {
-        // Restart auto-stop detection from scratch
         autoStopJob?.cancel()
         startAutoStopDetection()
     }
-
-    // ── GPS Tracking ─────────────────────────────────────────────────
 
     @SuppressLint("MissingPermission")
     private fun startGpsTracking() {
@@ -261,7 +286,6 @@ class TripManager @Inject constructor(
 
                         if (prevLat != null && prevLon != null) {
                             val distKm = haversineKm(prevLat, prevLon, location.latitude, location.longitude)
-                            // Prefer OBD speed integration; fall back to GPS Haversine if OBD speed is unavailable
                             if (elm327Service.telemetryState.value.speedKmh == null && distKm > 0.002) {
                                 totalDistanceKm += distKm
                             }
@@ -279,7 +303,6 @@ class TripManager @Inject constructor(
                 locationCallback!!,
                 Looper.getMainLooper()
             )
-
             Log.d(TAG, "GPS tracking started")
         } catch (e: Exception) {
             Log.w(TAG, "GPS tracking failed: ${e.message}")
@@ -294,78 +317,77 @@ class TripManager @Inject constructor(
         fusedLocationClient = null
     }
 
-    // ── Telemetry Sampling ───────────────────────────────────────────
-
     private fun startSampling(tripId: String) {
         recordingJob?.cancel()
         recordingJob = scope.launch {
             val sampleBuffer = mutableListOf<TelemetrySampleEntity>()
             var lastSampleTimeMs = System.currentTimeMillis()
 
-            while (isActive) {
-                val now = System.currentTimeMillis()
-                val dtSec = (now - lastSampleTimeMs) / 1000.0
-                lastSampleTimeMs = now
-                val telemetry = elm327Service.telemetryState.value
-                val derived = derivedMetricsEngine.derivedMetrics.value
+            try {
+                while (isActive) {
+                    val now = System.currentTimeMillis()
+                    val dtSec = (now - lastSampleTimeMs) / 1000.0
+                    lastSampleTimeMs = now
+                    val telemetry = elm327Service.telemetryState.value
+                    val derived = derivedMetricsEngine.derivedMetrics.value
+                    val sensors = sensorFusionManager.sensorData.value
 
-                // Build sample
-                val sample = TelemetrySampleEntity(
-                    tripId = tripId,
-                    timestampMs = now,
-                    latitude = lastLat,
-                    longitude = lastLon,
-                    speedKmh = telemetry.speedKmh?.toInt() ?: 0,
-                    rpm = telemetry.rpm?.toInt() ?: 0,
-                    coolantTempC = telemetry.coolantTempC?.toInt() ?: 0,
-                    throttlePct = telemetry.throttlePct?.toFloat() ?: 0f,
-                    engineLoadPct = telemetry.engineLoadPct?.toFloat() ?: 0f,
-                    instantFuelRateKmL = derived.instantKmL?.toFloat(),
-                    leanAngleDeg = sensorFusionManager.sensorData.value.leanAngleDeg
-                )
+                    val sample = TelemetrySampleEntity(
+                        tripId = tripId,
+                        timestampMs = now,
+                        latitude = lastLat,
+                        longitude = lastLon,
+                        speedKmh = telemetry.speedKmh?.toInt() ?: 0,
+                        rpm = telemetry.rpm?.toInt() ?: 0,
+                        coolantTempC = telemetry.coolantTempC?.toInt() ?: 0,
+                        throttlePct = telemetry.throttlePct?.toFloat() ?: 0f,
+                        engineLoadPct = telemetry.engineLoadPct?.toFloat() ?: 0f,
+                        instantFuelRateKmL = derived.instantKmL?.toFloat(),
+                        leanAngleDeg = sensors.leanAngleDeg
+                    )
 
-                sampleBuffer.add(sample)
+                    sampleBuffer.add(sample)
 
-                // Track max lean angle
-                val currentLean = abs(sensorFusionManager.sensorData.value.leanAngleDeg)
-                maxLeanAngle = max(maxLeanAngle, currentLean)
+                    maxLeanAngle = max(maxLeanAngle, abs(sensors.leanAngleDeg))
+                    peakPowerKw = max(peakPowerKw, derived.powerKw.toFloat())
+                    peakTorqueNm = max(peakTorqueNm, derived.torqueNm.toFloat())
+                    maxBrakingG = max(maxBrakingG, max(0f, sensors.brakingGForce))
+                    maxLateralG = max(maxLateralG, abs(sensors.lateralG))
 
-                // Update running totals
-                val speed = telemetry.speedKmh ?: 0.0
-                if (telemetry.speedKmh != null && dtSec > 0.0 && dtSec < 5.0) {
-                    totalDistanceKm += (speed / 3600.0) * dtSec
+                    val speed = telemetry.speedKmh ?: 0.0
+                    if (telemetry.speedKmh != null && dtSec > 0.0 && dtSec < 5.0) {
+                        totalDistanceKm += (speed / 3600.0) * dtSec
+                    }
+                    maxSpeedKmh = max(maxSpeedKmh, speed)
+                    sumSpeed += speed
+                    speedSamples++
+                    totalFuelL = derived.tripTotalFuelL
+
+                    _tripState.value = TripState.Recording(
+                        tripId = tripId,
+                        startTime = tripStartTime,
+                        elapsedMs = now - tripStartTime,
+                        distanceKm = totalDistanceKm,
+                        currentFuelL = totalFuelL
+                    )
+
+                    if (sampleBuffer.size >= BATCH_SIZE) {
+                        telemetryDao.insertBatch(sampleBuffer.toList())
+                        sampleBuffer.clear()
+                    }
+
+                    delay(1000)
                 }
-                maxSpeedKmh = max(maxSpeedKmh, speed)
-                sumSpeed += speed
-                speedSamples++
-                totalFuelL = derived.tripTotalFuelL
-
-                // Update state
-                _tripState.value = TripState.Recording(
-                    tripId = tripId,
-                    startTime = tripStartTime,
-                    elapsedMs = now - tripStartTime,
-                    distanceKm = totalDistanceKm,
-                    currentFuelL = totalFuelL
-                )
-
-                // Batch insert every 10 samples
-                if (sampleBuffer.size >= BATCH_SIZE) {
-                    telemetryDao.insertBatch(sampleBuffer.toList())
-                    sampleBuffer.clear()
+            } finally {
+                withContext(NonCancellable) {
+                    if (sampleBuffer.isNotEmpty()) {
+                        telemetryDao.insertBatch(sampleBuffer.toList())
+                        sampleBuffer.clear()
+                    }
                 }
-
-                delay(1000) // 1 Hz sampling
-            }
-
-            // Flush remaining samples
-            if (sampleBuffer.isNotEmpty()) {
-                telemetryDao.insertBatch(sampleBuffer.toList())
             }
         }
     }
-
-    // ── Auto-Stop Detection ──────────────────────────────────────────
 
     private fun startAutoStopDetection() {
         autoStopJob?.cancel()
@@ -382,14 +404,12 @@ class TripManager @Inject constructor(
 
                     val offDuration = System.currentTimeMillis() - engineOffStartMs
 
-                    // Prompt at 1 minute
                     if (offDuration >= AUTO_STOP_PROMPT_MS) {
-                        _autoStopPrompt.tryEmit(AutoStopPrompt(
-                            durationSeconds = (offDuration / 1000).toInt()
-                        ))
+                        _autoStopPrompt.tryEmit(
+                            AutoStopPrompt(durationSeconds = (offDuration / 1000).toInt())
+                        )
                     }
 
-                    // Force stop at 3 minutes
                     if (offDuration >= AUTO_STOP_FORCE_MS) {
                         Log.i(TAG, "Auto-stopping trip: engine off for ${offDuration / 1000}s")
                         stopTrip()
@@ -399,26 +419,22 @@ class TripManager @Inject constructor(
                     engineOffStartMs = null
                 }
 
-                delay(5000) // Check every 5 seconds
+                delay(5000)
             }
         }
     }
 
-    // ── Haversine ────────────────────────────────────────────────────
-
     private fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val r = 6371.0 // Earth radius in km
+        val r = 6371.0
         val dLat = Math.toRadians(lat2 - lat1)
         val dLon = Math.toRadians(lon2 - lon1)
         val a = sin(dLat / 2) * sin(dLat / 2) +
-                cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
-                sin(dLon / 2) * sin(dLon / 2)
+            cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
+            sin(dLon / 2) * sin(dLon / 2)
         val c = 2 * asin(sqrt(a))
         return r * c
     }
 }
-
-// ── State Types ──────────────────────────────────────────────────────
 
 sealed interface TripState {
     data object Idle : TripState

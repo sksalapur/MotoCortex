@@ -1,5 +1,6 @@
 package com.motocortex.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -23,7 +24,21 @@ data class TripSummaryEntity(
     val maxSpeedKmh: Double,
     val totalFuelConsumedL: Double,
     val averageMileageKmL: Double,
-    val maxLeanAngleDeg: Float = 0f,        // Phase 3 — phone sensor fusion
-    val riderAggressionScore: Float = 0f,   // Phase 3 — rider scoring
-    val isSyncedToCloud: Boolean = false     // Phase 4 — Firestore sync
+    val maxLeanAngleDeg: Float = 0f,
+    val riderAggressionScore: Float = 0f,
+    val isSyncedToCloud: Boolean = false,
+
+    // ── v2 Route Metadata, Peak Metrics & Rider Score Breakdown ─────
+    val startLocationName: String? = null,
+    val endLocationName: String? = null,
+    @ColumnInfo(defaultValue = "0.0")
+    val peakPowerKw: Float = 0f,
+    @ColumnInfo(defaultValue = "0.0")
+    val peakTorqueNm: Float = 0f,
+    @ColumnInfo(defaultValue = "0.0")
+    val maxBrakingG: Float = 0f,
+    @ColumnInfo(defaultValue = "0.0")
+    val maxLateralG: Float = 0f,
+    @ColumnInfo(defaultValue = "{}")
+    val riderScoreBreakdownJson: String = "{}"
 )

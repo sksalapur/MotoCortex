@@ -138,6 +138,25 @@ class Elm327Service @Inject constructor() {
     @Volatile
     private var supportedPids: Set<String> = emptySet()
 
+    @Volatile
+    private var tpsIdlePct: Double = 12.0
+
+    @Volatile
+    private var tpsWotPct: Double = 88.0
+
+    /**
+     * Updates the raw TPS bounds normalized into `0.0..100.0%` calibrated throttle.
+     */
+    fun setTpsBounds(idlePct: Double, wotPct: Double) {
+        if (wotPct > idlePct + 1.0 && idlePct in 0.0..95.0 && wotPct in 5.0..100.0) {
+            tpsIdlePct = idlePct
+            tpsWotPct = wotPct
+        } else {
+            tpsIdlePct = 12.0
+            tpsWotPct = 88.0
+        }
+    }
+
     /**
      * Updates the set of supported PIDs from the active bike profile.
      * Called by DerivedMetricsEngine or profile repository when the active profile changes.
@@ -301,6 +320,7 @@ class Elm327Service @Inject constructor() {
                 coolantTempC = 84.0,
                 coolantTempUpdatedMs = now,
                 throttlePct = 42.0,
+                rawThrottlePct = 43.9,
                 throttleUpdatedMs = now,
                 engineLoadPct = 54.0,
                 engineLoadUpdatedMs = now,
@@ -318,6 +338,8 @@ class Elm327Service @Inject constructor() {
                 timingAdvanceUpdatedMs = now,
                 batteryVoltage = 14.1,
                 batteryVoltageUpdatedMs = now,
+                ecuVoltage = 14.3,
+                ecuVoltageUpdatedMs = now,
                 o2Voltage = 0.72,
                 o2VoltageUpdatedMs = now,
                 fuelSystemStatus = 2.0,
@@ -428,7 +450,13 @@ class Elm327Service @Inject constructor() {
      */
     private suspend fun pollSinglePid(command: ObdCommand) {
         val rawResponse = sendCommand(command.command) ?: return
-        val parsed = ResponseParser.parse(rawResponse, command)
+        var parsed = ResponseParser.parse(rawResponse, command)
+
+        if (parsed is ObdResponse.ResponsePending && _connectionState.value is ConnectionState.Live) {
+            delay(120L)
+            val retryResponse = sendCommand(command.command) ?: return
+            parsed = ResponseParser.parse(retryResponse, command)
+        }
 
         when (parsed) {
             is ObdResponse.Success -> {
@@ -438,6 +466,9 @@ class Elm327Service @Inject constructor() {
                 // Also update the legacy Map-based flow
                 val values = mapOf(command.name to parsed.value)
                 updatePidValues(values)
+            }
+            is ObdResponse.ResponsePending -> {
+                Log.d(TAG, "PID ${command.command} still pending (7F ${parsed.serviceId} 78) — skipping backoff")
             }
             is ObdResponse.Error -> {
                 if (parsed.reason == "NO DATA") {
@@ -460,10 +491,16 @@ class Elm327Service @Inject constructor() {
             "010D" -> current.copy(speedKmh = value, speedUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
             "0105" -> current.copy(coolantTempC = value, coolantTempUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
             "0111" -> {
-                // TVS Ronin raw throttle: 12% at idle, 88% at WOT
-                // Calibrate to 0–100% display range
-                val calibrated = ((value - 12.0) / (88.0 - 12.0) * 100.0).coerceIn(0.0, 100.0)
-                current.copy(throttlePct = calibrated, throttleUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
+                // Calibrate raw SAE throttle [tpsIdlePct..tpsWotPct] (TVS Ronin defaults 12.0..88.0) -> 0..100%
+                val minPct = tpsIdlePct
+                val maxPct = if (tpsWotPct > minPct + 1.0) tpsWotPct else 88.0
+                val calibrated = ((value - minPct) / (maxPct - minPct) * 100.0).coerceIn(0.0, 100.0)
+                current.copy(
+                    throttlePct = calibrated,
+                    rawThrottlePct = value,
+                    throttleUpdatedMs = timestampMs,
+                    lastUpdatedMs = timestampMs
+                )
             }
             "0104" -> current.copy(engineLoadPct = value, engineLoadUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
             "010F" -> current.copy(intakeAirTempC = value, intakeAirTempUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
@@ -473,6 +510,7 @@ class Elm327Service @Inject constructor() {
             "0110" -> current.copy(mafGps = value, mafUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
             "010E" -> current.copy(timingAdvanceDeg = value, timingAdvanceUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
             "ATRV" -> current.copy(batteryVoltage = value, batteryVoltageUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
+            "0142" -> current.copy(ecuVoltage = value, ecuVoltageUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
             "0114" -> current.copy(o2Voltage = value, o2VoltageUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
             "0103" -> current.copy(fuelSystemStatus = value, fuelSystemStatusUpdatedMs = timestampMs, lastUpdatedMs = timestampMs)
             else -> current.copy(lastUpdatedMs = timestampMs)

@@ -8,18 +8,23 @@ import com.motocortex.data.local.entity.DtcEntity
 import com.motocortex.data.repository.ActiveDtc
 import com.motocortex.data.repository.DiagnosticRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * ViewModel for the Diagnostics screen.
  *
- * Manages DTC scanning (Mode 03), clearing (Mode 04),
- * and local database search operations.
+ * Uses [flatMapLatest] on [_searchQuery] so rapid typing never leaks stale collectors.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class DiagnosticsViewModel @Inject constructor(
     private val diagnosticRepository: DiagnosticRepository,
@@ -28,27 +33,25 @@ class DiagnosticsViewModel @Inject constructor(
 
     val connectionState: StateFlow<ConnectionState> = elm327Service.connectionState
 
-    // ── Scan results ────────────────────────────────────────────────
-
     private val _scanState = MutableStateFlow<ScanState>(ScanState.Idle)
     val scanState: StateFlow<ScanState> = _scanState.asStateFlow()
-
-    // ── Search results ──────────────────────────────────────────────
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _searchResults = MutableStateFlow<List<DtcEntity>>(emptyList())
-    val searchResults: StateFlow<List<DtcEntity>> = _searchResults.asStateFlow()
-
-    // ── Clear state ─────────────────────────────────────────────────
+    val searchResults: StateFlow<List<DtcEntity>> = _searchQuery
+        .flatMapLatest { query ->
+            if (query.isBlank()) {
+                flowOf(emptyList())
+            } else {
+                diagnosticRepository.searchDtcs(query.trim())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _clearState = MutableStateFlow<ClearState>(ClearState.Idle)
     val clearState: StateFlow<ClearState> = _clearState.asStateFlow()
 
-    /**
-     * Scans the ECU for active DTCs via Mode 03.
-     */
     fun scanDtcs() {
         viewModelScope.launch {
             _scanState.value = ScanState.Scanning
@@ -65,9 +68,6 @@ class DiagnosticsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Clears all DTCs via Mode 04. Only callable after user confirmation.
-     */
     fun clearDtcs() {
         viewModelScope.launch {
             _clearState.value = ClearState.Clearing
@@ -78,7 +78,6 @@ class DiagnosticsViewModel @Inject constructor(
                 } else {
                     ClearState.Failed
                 }
-                // Re-scan after clearing
                 if (success) {
                     kotlinx.coroutines.delay(1000)
                     scanDtcs()
@@ -89,20 +88,8 @@ class DiagnosticsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Searches the local DTC database by keyword.
-     */
     fun updateSearch(query: String) {
         _searchQuery.value = query
-        if (query.isBlank()) {
-            _searchResults.value = emptyList()
-            return
-        }
-        viewModelScope.launch {
-            diagnosticRepository.searchDtcs(query).collect { results ->
-                _searchResults.value = results
-            }
-        }
     }
 
     fun resetClearState() {

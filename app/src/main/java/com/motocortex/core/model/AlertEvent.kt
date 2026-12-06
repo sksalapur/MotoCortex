@@ -4,9 +4,6 @@ import com.motocortex.domain.alerts.AlertPriority
 
 /**
  * Represents a rider-facing alert event triggered by the [AlertEngine].
- *
- * Each event carries a human-readable title and message that
- * translates raw telemetry anomalies into actionable rider insights.
  */
 data class AlertEvent(
     val type: AlertType,
@@ -16,13 +13,6 @@ data class AlertEvent(
     val timestamp: Long = System.currentTimeMillis()
 )
 
-/**
- * Types of alerts the engine can generate.
- *
- * Each type maps to a specific telemetry condition and has a
- * default priority, but the [AlertEngine] may override priority
- * based on severity thresholds.
- */
 enum class AlertType {
     /** Coolant > 105°C — immediate risk of engine damage. */
     OVERHEAT,
@@ -46,5 +36,14 @@ enum class AlertType {
     WARM_UP_COMPLETE,
 
     /** Trip average mileage exceeds eco threshold. */
-    ECO_ACHIEVED
+    ECO_ACHIEVED,
+
+    /** High RPM (> 4500 RPM) while coolant is still below warmUpTempC. */
+    COLD_REVVING,
+
+    /** Engine exceeded redline or closed-throttle downshift over-rev (`rpm > redlineRpm && throttle < 5%`). */
+    OVER_REV,
+
+    /** Sustained high load / throttle at low RPM in higher gears. */
+    ENGINE_LUGGING
 }

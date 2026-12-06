@@ -4,19 +4,11 @@ import android.util.Log
 
 /**
  * Analyzes battery and charging system health by monitoring ATRV voltage
- * and RPM transitions from [TelemetryState].
- *
- * ## Cranking test
- * When RPM transitions from 0 → >800 (engine start), records the minimum
- * ATRV voltage during a 3-second window. Applies the bike profile's
- * [voltageOffsetV] to compensate for harness voltage drop.
- *
- * ## Charging test
- * When RPM sustains >3000 for ≥5 seconds, samples ATRV to evaluate
- * the alternator/stator and regulator/rectifier output.
+ * and RPM transitions from [TelemetryState], applying the bike profile's
+ * [voltageOffsetV] harness compensation to both cranking and charging tests.
  */
 class BatteryHealthAnalyzer(
-    private val voltageOffsetV: Float = 0.3f
+    private var voltageOffsetV: Float = 0.3f
 ) {
     companion object {
         private const val TAG = "BatteryHealthAnalyzer"
@@ -25,7 +17,7 @@ class BatteryHealthAnalyzer(
         private const val CRANKING_CRITICAL_V = 9.6
         private const val CRANKING_ADEQUATE_V = 10.5
 
-        // Charging thresholds
+        // Charging thresholds (voltage with offset applied)
         private const val CHARGING_LOW_V = 13.0
         private const val CHARGING_HIGH_V = 14.5
         private const val CHARGING_OVER_V = 14.8
@@ -39,35 +31,24 @@ class BatteryHealthAnalyzer(
         private const val CHARGING_SUSTAIN_MS = 5000L
     }
 
-    // ── Cranking test state ─────────────────────────────────────────
-
     private var wasEngineOff = true
     private var crankingStartMs: Long = 0L
     private var crankingMinVoltage: Double = Double.MAX_VALUE
     private var crankingTestComplete = false
 
-    // ── Charging test state ─────────────────────────────────────────
-
     private var highRpmStartMs: Long = 0L
     private var chargingTestComplete = false
 
-    // ── Latest verdicts ─────────────────────────────────────────────
-
-    /** Most recent cranking test verdict. Null until first engine start. */
     var crankingVerdict: BatteryVerdict? = null
         private set
 
-    /** Most recent charging test verdict. Null until sustained high RPM. */
     var chargingVerdict: BatteryVerdict? = null
         private set
 
-    /**
-     * Updates the analyzer with new telemetry data.
-     *
-     * @param voltage ATRV voltage reading. Null if unavailable.
-     * @param rpm Current engine RPM. Null if unavailable.
-     * @param timestampMs Current time in millis.
-     */
+    fun updateVoltageOffset(offset: Float) {
+        voltageOffsetV = offset
+    }
+
     fun update(voltage: Double?, rpm: Double?, timestampMs: Long) {
         if (voltage == null || rpm == null) return
 
@@ -75,9 +56,6 @@ class BatteryHealthAnalyzer(
         updateChargingTest(voltage, rpm, timestampMs)
     }
 
-    /**
-     * Resets all test states. Called on new trip or reconnection.
-     */
     fun reset() {
         wasEngineOff = true
         crankingStartMs = 0L
@@ -89,13 +67,10 @@ class BatteryHealthAnalyzer(
         chargingVerdict = null
     }
 
-    // ── Cranking Test ───────────────────────────────────────────────
-
     private fun updateCrankingTest(voltage: Double, rpm: Double, timestampMs: Long) {
         if (crankingTestComplete) return
 
         if (rpm < 100.0) {
-            // Engine is off — reset for next start
             wasEngineOff = true
             crankingStartMs = 0L
             crankingMinVoltage = Double.MAX_VALUE
@@ -103,20 +78,17 @@ class BatteryHealthAnalyzer(
         }
 
         if (wasEngineOff && rpm > RPM_ENGINE_RUNNING) {
-            // Engine just started — begin cranking window
             if (crankingStartMs == 0L) {
                 crankingStartMs = timestampMs
-                Log.d(TAG, "Cranking test started")
+                logDebug("Cranking test started")
             }
 
             wasEngineOff = false
 
-            // Track minimum voltage during cranking window
             if (voltage < crankingMinVoltage) {
                 crankingMinVoltage = voltage
             }
 
-            // Check if cranking window has elapsed
             if (timestampMs - crankingStartMs >= CRANKING_WINDOW_MS) {
                 val adjustedVoltage = crankingMinVoltage + voltageOffsetV
 
@@ -134,13 +106,10 @@ class BatteryHealthAnalyzer(
                 )
                 crankingTestComplete = true
 
-                Log.i(TAG, "Cranking test: min=${crankingMinVoltage}V, " +
-                        "adjusted=${adjustedVoltage}V → $verdict")
+                logInfo("Cranking test: min=${crankingMinVoltage}V, adjusted=${adjustedVoltage}V -> $verdict")
             }
         }
     }
-
-    // ── Charging Test ───────────────────────────────────────────────
 
     private fun updateChargingTest(voltage: Double, rpm: Double, timestampMs: Long) {
         if (chargingTestComplete) return
@@ -150,46 +119,49 @@ class BatteryHealthAnalyzer(
                 highRpmStartMs = timestampMs
             }
 
-            // Check if sustained for required duration
             if (timestampMs - highRpmStartMs >= CHARGING_SUSTAIN_MS) {
+                val adjustedVoltage = voltage + voltageOffsetV
                 val result = when {
-                    voltage < CHARGING_LOW_V -> ChargingResult.CHARGING_FAILURE
-                    voltage <= CHARGING_HIGH_V -> ChargingResult.CHARGING_OK
-                    voltage > CHARGING_OVER_V -> ChargingResult.OVERCHARGING
+                    adjustedVoltage < CHARGING_LOW_V -> ChargingResult.CHARGING_FAILURE
+                    adjustedVoltage > CHARGING_OVER_V -> ChargingResult.OVERCHARGING
+                    adjustedVoltage <= CHARGING_HIGH_V -> ChargingResult.CHARGING_OK
                     else -> ChargingResult.CHARGING_OK
                 }
 
                 chargingVerdict = BatteryVerdict.Charging(
                     result = result,
                     rawVoltage = voltage,
-                    adjustedVoltage = voltage + voltageOffsetV,
+                    adjustedVoltage = adjustedVoltage,
                     voltageOffset = voltageOffsetV
                 )
                 chargingTestComplete = true
 
-                Log.i(TAG, "Charging test: ${voltage}V @ ${rpm.toInt()} RPM → $result")
+                logInfo("Charging test: raw=${voltage}V, adj=${adjustedVoltage}V @ ${rpm.toInt()} RPM -> $result")
             }
         } else {
-            // RPM dropped below threshold — reset sustain timer
             highRpmStartMs = 0L
         }
     }
+
+    private fun logDebug(msg: String) {
+        try {
+            Log.d(TAG, msg)
+        } catch (_: RuntimeException) { }
+    }
+
+    private fun logInfo(msg: String) {
+        try {
+            Log.i(TAG, msg)
+        } catch (_: RuntimeException) { }
+    }
 }
 
-// ── Verdict Types ───────────────────────────────────────────────────
-
-/**
- * Sealed class representing battery/charging test results.
- */
 sealed class BatteryVerdict {
 
     abstract val rawVoltage: Double
     abstract val adjustedVoltage: Double
     abstract val voltageOffset: Float
 
-    /**
-     * Cranking test result — measures battery health during engine start.
-     */
     data class Cranking(
         val result: CrankingResult,
         override val rawVoltage: Double,
@@ -197,9 +169,6 @@ sealed class BatteryVerdict {
         override val voltageOffset: Float
     ) : BatteryVerdict()
 
-    /**
-     * Charging test result — measures stator/rectifier output at high RPM.
-     */
     data class Charging(
         val result: ChargingResult,
         override val rawVoltage: Double,
@@ -209,19 +178,13 @@ sealed class BatteryVerdict {
 }
 
 enum class CrankingResult {
-    /** < 9.6V — Battery needs immediate replacement. */
     BATTERY_CRITICAL,
-    /** 9.6–10.5V — Battery is marginal, may fail in cold weather. */
     BATTERY_ADEQUATE,
-    /** > 10.5V — Battery is healthy. */
     BATTERY_HEALTHY
 }
 
 enum class ChargingResult {
-    /** < 13.0V — Stator/rectifier is not charging. */
     CHARGING_FAILURE,
-    /** 13.0–14.5V — Charging system is normal. */
     CHARGING_OK,
-    /** > 14.8V — Regulator/rectifier is failing, overcharging. */
     OVERCHARGING
 }

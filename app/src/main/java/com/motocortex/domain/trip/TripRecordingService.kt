@@ -1,5 +1,6 @@
 package com.motocortex.domain.trip
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,26 +8,24 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.motocortex.MainActivity
 import com.motocortex.R
 
 /**
- * Foreground service that keeps trip recording alive when the screen is off.
+ * Foreground service that keeps trip recording and GPS location updates alive
+ * when the screen is off.
  *
- * Acquires a [PowerManager.PARTIAL_WAKE_LOCK] to prevent the CPU from sleeping,
- * and shows an ongoing notification so Android doesn't kill the process.
- *
- * Lifecycle:
- * - Started via [start] when a trip begins
- * - Stopped via [stop] when a trip ends
- *
- * The actual telemetry collection continues in [Elm327Service] (which runs in
- * its own coroutine scope). This service just ensures the process stays alive.
+ * Uses `connectedDevice|location` foreground service types (falling back cleanly
+ * if runtime location permission is absent on Android 14+).
  */
 class TripRecordingService : Service() {
 
@@ -60,9 +59,23 @@ class TripRecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.i(TAG, "Trip recording service started")
 
-        // Show ongoing notification
         val notification = buildNotification()
-        startForeground(NOTIFICATION_ID, notification)
+        val serviceType = resolveForegroundServiceType()
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
+        } catch (se: SecurityException) {
+            Log.w(TAG, "Falling back to connectedDevice FGS type: ${se.message}")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        }
 
         // Acquire partial wake lock — keeps CPU running with screen off
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -74,6 +87,23 @@ class TripRecordingService : Service() {
         }
 
         return START_STICKY
+    }
+
+    private fun resolveForegroundServiceType(): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0
+        val hasFine = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        return if (hasFine || hasCoarse) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        }
     }
 
     override fun onDestroy() {
@@ -103,7 +133,6 @@ class TripRecordingService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        // Tap notification → return to app
         val tapIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }

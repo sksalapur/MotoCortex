@@ -19,16 +19,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
  * Fuses TYPE_ROTATION_VECTOR and TYPE_LINEAR_ACCELERATION to produce:
- * - **Lean angle** (roll) relative to a calibrated mount position
- * - **Braking G-force** (longitudinal deceleration along travel direction)
- *
- * The calibration offset is persisted in SharedPreferences so the
- * rider only needs to calibrate once per phone-mount orientation.
+ * - Calibrated motorcycle **lean angle** (gimbal-free chassis projection)
+ * - Calibrated **longitudinal G** & **lateral G** projected cleanly onto the
+ *   motorcycle road-plane forward/right axes (invariant to compass heading & pitch)
+ * - Persisted daily peak lean angles & G-forces keyed by local date (`YYYY-MM-DD`)
  */
 @Singleton
 class SensorFusionManager @Inject constructor(
@@ -41,7 +42,15 @@ class SensorFusionManager @Inject constructor(
         private const val KEY_ROLL_OFFSET = "roll_offset_deg"
         private const val KEY_PITCH_OFFSET = "pitch_offset_deg"
         private const val KEY_IS_CALIBRATED = "is_calibrated"
+        private const val KEY_UP_X = "cal_up_x"
+        private const val KEY_UP_Y = "cal_up_y"
+        private const val KEY_UP_Z = "cal_up_z"
+        private const val KEY_FWD_X = "cal_fwd_x"
+        private const val KEY_FWD_Y = "cal_fwd_y"
+        private const val KEY_FWD_Z = "cal_fwd_z"
         private const val CALIBRATION_DURATION_MS = 3000L
+        private const val LEAN_ALPHA = 0.35f
+        private const val G_ALPHA = 0.25f
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -51,10 +60,18 @@ class SensorFusionManager @Inject constructor(
     private val sensorManager: SensorManager? =
         context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
 
+    private val dailyLeanTracker = DailyLeanTracker(SharedPrefsDailyPeakStorage(prefs))
+
+    @Volatile
+    private var isDemoMode = false
+
     // ── Observable state ─────────────────────────────────────────────
 
     private val _sensorData = MutableStateFlow(SensorData())
     val sensorData: StateFlow<SensorData> = _sensorData.asStateFlow()
+
+    private val _dailyPeaks = MutableStateFlow(dailyLeanTracker.snapshot())
+    val dailyPeaks: StateFlow<DailyPeaks> = _dailyPeaks.asStateFlow()
 
     private val _calibrationState = MutableStateFlow<CalibrationState>(CalibrationState.Idle)
     val calibrationState: StateFlow<CalibrationState> = _calibrationState.asStateFlow()
@@ -66,17 +83,36 @@ class SensorFusionManager @Inject constructor(
 
     private val rotationMatrix = FloatArray(9)
     private val orientationAngles = FloatArray(3)
-    private var linearAccel = FloatArray(3) // x, y, z in device frame
+    private var linearAccel = FloatArray(3)
 
     private var rollOffsetDeg: Float = prefs.getFloat(KEY_ROLL_OFFSET, 0f)
     private var pitchOffsetDeg: Float = prefs.getFloat(KEY_PITCH_OFFSET, 0f)
+
+    // Calibrated motorcycle chassis axes expressed in device frame: Up, Forward, Right
+    private var calUpAxis: FloatArray = floatArrayOf(
+        prefs.getFloat(KEY_UP_X, 0f),
+        prefs.getFloat(KEY_UP_Y, 1f),
+        prefs.getFloat(KEY_UP_Z, 0f)
+    ).let { normalizeOrDefault(it, floatArrayOf(0f, 1f, 0f)) }
+
+    private var calForwardAxis: FloatArray = floatArrayOf(
+        prefs.getFloat(KEY_FWD_X, 0f),
+        prefs.getFloat(KEY_FWD_Y, 0f),
+        prefs.getFloat(KEY_FWD_Z, -1f)
+    ).let { normalizeOrDefault(it, floatArrayOf(0f, 0f, -1f)) }
+
+    private var calRightAxis: FloatArray = computeRightAxis(calForwardAxis, calUpAxis)
+
+    private var smoothedLeanDeg: Float = 0f
+    private var smoothedLongG: Float = 0f
+    private var smoothedLatG: Float = 0f
 
     // Calibration accumulators
     private var isCalibrating = false
     private val calibrationRolls = mutableListOf<Float>()
     private val calibrationPitches = mutableListOf<Float>()
+    private val calibrationUpVectors = mutableListOf<FloatArray>()
 
-    // Raw values for calibration screen display
     private val _rawAccel = MutableStateFlow(FloatArray(3))
     val rawAccel: StateFlow<FloatArray> = _rawAccel.asStateFlow()
 
@@ -112,24 +148,34 @@ class SensorFusionManager @Inject constructor(
         Log.d(TAG, "Sensor listening stopped")
     }
 
+    fun resetDailyPeaks() {
+        _dailyPeaks.value = dailyLeanTracker.reset()
+    }
+
     /**
-     * Debug-only helper injecting synthetic lean angle and braking G-force for demo mode.
+     * Debug-only helper injecting synthetic lean angle, braking/lateral G-force, and daily peaks.
      */
     fun injectDebugDemoSensorData() {
         if (!BuildConfig.DEBUG) return
+        isDemoMode = true
         _sensorData.value = SensorData(
             leanAngleDeg = 18.5f,
-            brakingGForce = 0.25f
+            brakingGForce = 0.25f,
+            longitudinalG = -0.25f,
+            lateralG = 0.34f
+        )
+        _dailyPeaks.value = DailyPeaks(
+            dateKey = dailyLeanTracker.snapshot().dateKey,
+            maxLeftLeanDeg = 31.4f,
+            maxRightLeanDeg = 28.9f,
+            peakBrakingG = 0.62f,
+            peakLateralG = 0.58f
         )
         _rawAccel.value = floatArrayOf(0.42f, -2.45f, 9.81f)
     }
 
     // ── Calibration ──────────────────────────────────────────────────
 
-    /**
-     * Records the current orientation for 3 seconds, averages it,
-     * and stores the result as the zero-reference offset.
-     */
     fun calibrateMount() {
         if (isCalibrating) return
 
@@ -137,20 +183,35 @@ class SensorFusionManager @Inject constructor(
         isCalibrating = true
         calibrationRolls.clear()
         calibrationPitches.clear()
+        calibrationUpVectors.clear()
 
-        // Make sure sensors are running
         startListening()
 
         scope.launch {
             delay(CALIBRATION_DURATION_MS)
 
-            if (calibrationRolls.size >= 10) {
+            if (calibrationRolls.size >= 10 && calibrationUpVectors.size >= 10) {
                 rollOffsetDeg = calibrationRolls.average().toFloat()
                 pitchOffsetDeg = calibrationPitches.average().toFloat()
+
+                val avgUp = floatArrayOf(
+                    calibrationUpVectors.map { it[0].toDouble() }.average().toFloat(),
+                    calibrationUpVectors.map { it[1].toDouble() }.average().toFloat(),
+                    calibrationUpVectors.map { it[2].toDouble() }.average().toFloat()
+                )
+                calUpAxis = normalizeOrDefault(avgUp, floatArrayOf(0f, 1f, 0f))
+                calForwardAxis = deriveForwardFromUp(calUpAxis)
+                calRightAxis = computeRightAxis(calForwardAxis, calUpAxis)
 
                 prefs.edit()
                     .putFloat(KEY_ROLL_OFFSET, rollOffsetDeg)
                     .putFloat(KEY_PITCH_OFFSET, pitchOffsetDeg)
+                    .putFloat(KEY_UP_X, calUpAxis[0])
+                    .putFloat(KEY_UP_Y, calUpAxis[1])
+                    .putFloat(KEY_UP_Z, calUpAxis[2])
+                    .putFloat(KEY_FWD_X, calForwardAxis[0])
+                    .putFloat(KEY_FWD_Y, calForwardAxis[1])
+                    .putFloat(KEY_FWD_Z, calForwardAxis[2])
                     .putBoolean(KEY_IS_CALIBRATED, true)
                     .apply()
 
@@ -160,7 +221,7 @@ class SensorFusionManager @Inject constructor(
                     pitchOffset = pitchOffsetDeg
                 )
 
-                Log.i(TAG, "Calibration complete: roll=$rollOffsetDeg°, pitch=$pitchOffsetDeg°")
+                Log.i(TAG, "Mount calibrated: up=${calUpAxis.contentToString()}, fwd=${calForwardAxis.contentToString()}")
             } else {
                 _calibrationState.value = CalibrationState.Error("Not enough sensor samples")
                 Log.w(TAG, "Calibration failed: only ${calibrationRolls.size} samples")
@@ -173,58 +234,131 @@ class SensorFusionManager @Inject constructor(
     // ── SensorEventListener ──────────────────────────────────────────
 
     override fun onSensorChanged(event: SensorEvent) {
+        if (isDemoMode) return
         when (event.sensor.type) {
             Sensor.TYPE_ROTATION_VECTOR -> processRotation(event)
             Sensor.TYPE_LINEAR_ACCELERATION -> processAcceleration(event)
         }
     }
 
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-        // No-op
-    }
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     private fun processRotation(event: SensorEvent) {
         SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
         SensorManager.getOrientation(rotationMatrix, orientationAngles)
 
-        // orientationAngles: [0]=azimuth, [1]=pitch, [2]=roll (radians)
         val rawRollDeg = Math.toDegrees(orientationAngles[2].toDouble()).toFloat()
         val rawPitchDeg = Math.toDegrees(orientationAngles[1].toDouble()).toFloat()
+        // Row 2 of rotationMatrix is World Up expressed in device frame
+        val liveUpInDevice = floatArrayOf(rotationMatrix[6], rotationMatrix[7], rotationMatrix[8])
 
-        // Apply calibration offset
-        val calibratedRoll = rawRollDeg - rollOffsetDeg
-
-        // During calibration, accumulate raw values
         if (isCalibrating) {
             calibrationRolls.add(rawRollDeg)
             calibrationPitches.add(rawPitchDeg)
+            calibrationUpVectors.add(liveUpInDevice)
         }
 
-        // Compute braking G-force (longitudinal component using rotation matrix)
-        // Transform linear acceleration from device frame to world frame
-        val worldAccelY = rotationMatrix[3] * linearAccel[0] +
+        // 1. Gimbal-free lean angle in calibrated chassis frame
+        val upOnRight = dot(liveUpInDevice, calRightAxis)
+        val upOnUp = dot(liveUpInDevice, calUpAxis)
+        val rawCalibratedLean = Math.toDegrees(atan2(-upOnRight.toDouble(), upOnUp.toDouble())).toFloat()
+        smoothedLeanDeg = LEAN_ALPHA * rawCalibratedLean + (1f - LEAN_ALPHA) * smoothedLeanDeg
+
+        // 2. Transform chassis forward vector into current World frame to get heading-true road axes
+        val fwdWorldX = rotationMatrix[0] * calForwardAxis[0] +
+            rotationMatrix[1] * calForwardAxis[1] +
+            rotationMatrix[2] * calForwardAxis[2]
+        val fwdWorldY = rotationMatrix[3] * calForwardAxis[0] +
+            rotationMatrix[4] * calForwardAxis[1] +
+            rotationMatrix[5] * calForwardAxis[2]
+
+        val horizLen = sqrt(fwdWorldX * fwdWorldX + fwdWorldY * fwdWorldY)
+        val (longG, latG) = if (horizLen > 0.1f) {
+            val roadFwdX = fwdWorldX / horizLen
+            val roadFwdY = fwdWorldY / horizLen
+            // Right = Forward x Up = (fwdY, -fwdX) in ENU world plane
+            val roadRightX = roadFwdY
+            val roadRightY = -roadFwdX
+
+            val accelWorldX = rotationMatrix[0] * linearAccel[0] +
+                rotationMatrix[1] * linearAccel[1] +
+                rotationMatrix[2] * linearAccel[2]
+            val accelWorldY = rotationMatrix[3] * linearAccel[0] +
                 rotationMatrix[4] * linearAccel[1] +
                 rotationMatrix[5] * linearAccel[2]
 
-        val brakingG = -worldAccelY / SensorManager.GRAVITY_EARTH // Negative = braking
+            val longProjG = (accelWorldX * roadFwdX + accelWorldY * roadFwdY) / SensorManager.GRAVITY_EARTH
+            val latProjG = (accelWorldX * roadRightX + accelWorldY * roadRightY) / SensorManager.GRAVITY_EARTH
+            longProjG to latProjG
+        } else {
+            0f to 0f
+        }
+
+        smoothedLongG = G_ALPHA * longG + (1f - G_ALPHA) * smoothedLongG
+        smoothedLatG = G_ALPHA * latG + (1f - G_ALPHA) * smoothedLatG
+        val brakingG = -smoothedLongG
 
         _sensorData.value = SensorData(
-            leanAngleDeg = calibratedRoll,
-            brakingGForce = brakingG
+            leanAngleDeg = smoothedLeanDeg,
+            brakingGForce = brakingG,
+            longitudinalG = smoothedLongG,
+            lateralG = smoothedLatG
         )
+
+        if (!isCalibrating) {
+            _dailyPeaks.value = dailyLeanTracker.recordSample(
+                leanAngleDeg = smoothedLeanDeg,
+                brakingG = max(0f, brakingG),
+                lateralG = smoothedLatG
+            )
+        }
     }
 
     private fun processAcceleration(event: SensorEvent) {
         linearAccel = event.values.copyOf()
         _rawAccel.value = event.values.copyOf()
     }
-}
 
-// ── Data classes ─────────────────────────────────────────────────────
+    // ── Vector Geometry Helpers ──────────────────────────────────────
+
+    private fun deriveForwardFromUp(up: FloatArray): FloatArray {
+        // Facing rider (-Z_dev points out back toward road ahead); if mounted flat on tank, use +Y_dev
+        val cue = if (abs(up[2]) < 0.85f) floatArrayOf(0f, 0f, -1f) else floatArrayOf(0f, 1f, 0f)
+        val dotVal = dot(cue, up)
+        val proj = floatArrayOf(
+            cue[0] - dotVal * up[0],
+            cue[1] - dotVal * up[1],
+            cue[2] - dotVal * up[2]
+        )
+        return normalizeOrDefault(proj, floatArrayOf(0f, 0f, -1f))
+    }
+
+    private fun computeRightAxis(forward: FloatArray, up: FloatArray): FloatArray {
+        val cross = floatArrayOf(
+            forward[1] * up[2] - forward[2] * up[1],
+            forward[2] * up[0] - forward[0] * up[2],
+            forward[0] * up[1] - forward[1] * up[0]
+        )
+        return normalizeOrDefault(cross, floatArrayOf(1f, 0f, 0f))
+    }
+
+    private fun normalizeOrDefault(v: FloatArray, fallback: FloatArray): FloatArray {
+        val len = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+        return if (len > 1e-4f) floatArrayOf(v[0] / len, v[1] / len, v[2] / len) else fallback
+    }
+
+    private fun dot(a: FloatArray, b: FloatArray): Float =
+        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
 
 data class SensorData(
     val leanAngleDeg: Float = 0f,
-    val brakingGForce: Float = 0f
+    /** Positive = braking deceleration, negative = forward acceleration. */
+    val brakingGForce: Float = 0f,
+    /** Positive = forward acceleration, negative = braking deceleration. */
+    val longitudinalG: Float = 0f,
+    /** Positive = rightward centripetal G, negative = leftward centripetal G. */
+    val lateralG: Float = 0f
 )
 
 sealed interface CalibrationState {

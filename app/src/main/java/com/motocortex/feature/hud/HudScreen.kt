@@ -87,6 +87,18 @@ fun HudScreen(
     val telemetry by viewModel.telemetryState.collectAsState()
     val derived by viewModel.derivedMetrics.collectAsState()
     val tripState by viewModel.tripState.collectAsState()
+    val sensorData by viewModel.sensorData.collectAsState()
+    val dailyPeaks by viewModel.dailyPeaks.collectAsState()
+
+    val hasActiveStream = connectionState is ConnectionState.Live ||
+        connectionState is ConnectionState.Reconnecting
+    val displayTelemetry = if (hasActiveStream) telemetry else TelemetryState()
+    val displayVoltage = if (hasActiveStream) (derived.correctedBatteryVoltageV ?: telemetry.batteryVoltage) else null
+    val displayKmL = if (hasActiveStream) derived.rollingKmL else null
+    val displayIsIdling = hasActiveStream && derived.isIdling
+    val displayIgnition = if (hasActiveStream) derived.ignitionState else IgnitionState.UNKNOWN
+    val displayDte = if (hasActiveStream) derived.dteKm else null
+    val displayGear = if (hasActiveStream) derived.currentGear else GearState.Uncalibrated
 
     // Auto-navigate to PostRideSummaryScreen when trip ends
     LaunchedEffect(tripState) {
@@ -110,7 +122,7 @@ fun HudScreen(
             // ── Top Bar: Connection Status + Voltage ────────────────
             TopStatusBar(
                 connectionState = connectionState,
-                voltage = telemetry.batteryVoltage,
+                voltage = displayVoltage,
                 onStatusClick = onNavigateToDevicePicker
             )
 
@@ -138,7 +150,7 @@ fun HudScreen(
                 verticalArrangement = Arrangement.SpaceEvenly
             ) {
                 // RPM — largest element, center stage
-                RpmDisplay(rpm = telemetry.rpm, ignitionState = derived.ignitionState)
+                RpmDisplay(rpm = displayTelemetry.rpm, ignitionState = displayIgnition)
 
                 // Speed + Coolant Temp — side by side
                 Row(
@@ -146,11 +158,11 @@ fun HudScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SpeedDisplay(
-                        speed = telemetry.speedKmh,
+                        speed = displayTelemetry.speedKmh,
                         modifier = Modifier.weight(1f)
                     )
                     CoolantTempDisplay(
-                        tempC = telemetry.coolantTempC,
+                        tempC = displayTelemetry.coolantTempC,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -161,19 +173,20 @@ fun HudScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     MileageDisplay(
-                        instantKmL = derived.rollingKmL,
-                        isIdling = derived.isIdling,
-                        ignitionState = derived.ignitionState,
+                        instantKmL = displayKmL,
+                        isIdling = displayIsIdling,
+                        ignitionState = displayIgnition,
                         modifier = Modifier.weight(1f)
                     )
                     DteDisplay(
-                        dteKm = derived.dteKm,
+                        dteKm = displayDte,
+                        storedDteKm = if (!hasActiveStream) derived.storedDteKm else null,
                         modifier = Modifier.weight(1f)
                     )
                 }
 
                 // Throttle Position — horizontal bar
-                ThrottleBar(throttlePct = telemetry.throttlePct)
+                ThrottleBar(throttlePct = displayTelemetry.throttlePct)
             }
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -190,7 +203,15 @@ fun HudScreen(
                         .weight(1f)
                         .clickable { onNavigateToDetail() }
                 ) {
-                    BottomInfoStrip(telemetry = telemetry, derived = derived)
+                    BottomInfoStrip(
+                        telemetry = displayTelemetry,
+                        derived = derived,
+                        gearState = displayGear,
+                        isLiveStream = hasActiveStream,
+                        leanDeg = sensorData.leanAngleDeg,
+                        maxLeftDeg = dailyPeaks.maxLeftLeanDeg,
+                        maxRightDeg = dailyPeaks.maxRightLeanDeg
+                    )
                 }
 
                 // Trip FAB — beside the strip, not overlapping
@@ -667,10 +688,24 @@ private fun MileageDisplay(
 }
 
 @Composable
-private fun DteDisplay(dteKm: Double?, modifier: Modifier = Modifier) {
+private fun DteDisplay(
+    dteKm: Double?,
+    storedDteKm: Double? = null,
+    modifier: Modifier = Modifier
+) {
+    val displayVal = when {
+        dteKm != null -> String.format("%.0f", dteKm)
+        storedDteKm != null && storedDteKm > 0.0 -> "~${String.format("%.0f", storedDteKm)}"
+        else -> "--"
+    }
+    val subLabel = when {
+        dteKm != null -> "km left"
+        storedDteKm != null && storedDteKm > 0.0 -> "km (stored)"
+        else -> "km left"
+    }
     MetricCard(
-        value = dteKm?.let { String.format("%.0f", it) } ?: "--",
-        label = "km left",
+        value = displayVal,
+        label = subLabel,
         valueColor = when {
             dteKm == null -> TextDim
             dteKm < 30.0 -> StatusRed
@@ -687,7 +722,15 @@ private fun DteDisplay(dteKm: Double?, modifier: Modifier = Modifier) {
 // ═══════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun BottomInfoStrip(telemetry: TelemetryState, derived: DerivedMetrics) {
+private fun BottomInfoStrip(
+    telemetry: TelemetryState,
+    derived: DerivedMetrics,
+    gearState: GearState,
+    isLiveStream: Boolean,
+    leanDeg: Float,
+    maxLeftDeg: Float,
+    maxRightDeg: Float
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -697,18 +740,22 @@ private fun BottomInfoStrip(telemetry: TelemetryState, derived: DerivedMetrics) 
         verticalAlignment = Alignment.CenterVertically
     ) {
         InfoChip(
-            label = "Load",
-            value = telemetry.engineLoadPct?.let { String.format("%.0f%%", it) } ?: "--"
+            label = "Pwr",
+            value = if (isLiveStream && derived.powerKw > 0.05) {
+                String.format("%.1fkW", derived.powerKw)
+            } else {
+                telemetry.engineLoadPct?.let { String.format("%.0f%%", it) } ?: "--"
+            }
         )
         InfoDivider()
         InfoChip(
-            label = "IAT",
-            value = telemetry.intakeAirTempC?.let { String.format("%.0f°", it) } ?: "--"
+            label = "Lean",
+            value = String.format("%.0f°", kotlin.math.abs(leanDeg))
         )
         InfoDivider()
         InfoChip(
             label = "Gear",
-            value = derived.currentGear.displayText()
+            value = gearState.displayText()
         )
     }
 }

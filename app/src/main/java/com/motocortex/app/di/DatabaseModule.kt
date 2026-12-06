@@ -4,8 +4,13 @@ import android.content.Context
 import androidx.room.Room
 import com.motocortex.data.local.DtcSeedCallback
 import com.motocortex.data.local.MotoCortexDatabase
+import com.motocortex.data.local.MotoCortexMigrations
 import com.motocortex.data.local.dao.BikeProfileDao
 import com.motocortex.data.local.dao.DtcDao
+import com.motocortex.data.local.dao.DtcHistoryDao
+import com.motocortex.data.local.dao.FuelLogDao
+import com.motocortex.data.local.dao.PerformanceRunDao
+import com.motocortex.data.local.dao.ServiceRecordDao
 import com.motocortex.data.local.dao.TelemetryDao
 import com.motocortex.data.local.dao.TripDao
 import dagger.Module
@@ -33,8 +38,8 @@ object DatabaseModule {
             MotoCortexDatabase::class.java,
             MotoCortexDatabase.DATABASE_NAME
         )
+            .addMigrations(MotoCortexMigrations.MIGRATION_1_2)
             .addCallback(DtcSeedCallback(context))
-            .fallbackToDestructiveMigration(false)
             .build()
     }
 
@@ -49,4 +54,16 @@ object DatabaseModule {
 
     @Provides
     fun provideBikeProfileDao(db: MotoCortexDatabase): BikeProfileDao = db.bikeProfileDao()
+
+    @Provides
+    fun provideFuelLogDao(db: MotoCortexDatabase): FuelLogDao = db.fuelLogDao()
+
+    @Provides
+    fun provideDtcHistoryDao(db: MotoCortexDatabase): DtcHistoryDao = db.dtcHistoryDao()
+
+    @Provides
+    fun providePerformanceRunDao(db: MotoCortexDatabase): PerformanceRunDao = db.performanceRunDao()
+
+    @Provides
+    fun provideServiceRecordDao(db: MotoCortexDatabase): ServiceRecordDao = db.serviceRecordDao()
 }

@@ -12,11 +12,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Repository managing bike profiles, ECU discovery, and gear calibration data.
- *
- * Acts as the single source of truth for multi-bike profile management.
- * Coordinates between [BikeProfileDao] for persistence and [Elm327Service]
- * for ECU PID discovery.
+ * Repository managing bike profiles, ECU discovery, TPS calibration, and gear calibration data.
  */
 @Singleton
 class BikeProfileRepository @Inject constructor(
@@ -27,32 +23,26 @@ class BikeProfileRepository @Inject constructor(
         private const val TAG = "BikeProfileRepository"
     }
 
-    // ── Reads ───────────────────────────────────────────────────────
-
-    /** Observable active profile. */
     fun getActiveProfile(): Flow<BikeProfileEntity?> = bikeProfileDao.getActive()
 
-    /** Observable list of all profiles. */
     fun getAllProfiles(): Flow<List<BikeProfileEntity>> = bikeProfileDao.getAll()
 
-    /** One-shot read of the active profile. */
     suspend fun getActiveProfileOnce(): BikeProfileEntity? = bikeProfileDao.getActiveOnce()
 
-    // ── Profile CRUD ────────────────────────────────────────────────
+    suspend fun getProfileById(profileId: String): BikeProfileEntity? =
+        bikeProfileDao.getByIdOnce(profileId)
 
-    /**
-     * Creates a new bike profile and sets it as active.
-     *
-     * @param name Bike name (e.g. "TVS Ronin 225")
-     * @param tankCapacity Fuel tank capacity in liters.
-     * @param gearCount Number of gears (e.g. 5).
-     * @param runDiscovery If true, runs ECU PID discovery after creation.
-     * @return The created profile ID.
-     */
     suspend fun createProfile(
         name: String,
         tankCapacity: Double,
         gearCount: Int,
+        displacementCc: Double = 225.9,
+        kerbWeightKg: Double = 160.0,
+        riderWeightKg: Double = 70.0,
+        redlineRpm: Int = 8500,
+        shiftRpm: Int = 6000,
+        warmUpTempC: Double = 60.0,
+        baselineMileageKmL: Double = 40.0,
         runDiscovery: Boolean = true
     ): String {
         val profileId = UUID.randomUUID().toString()
@@ -61,7 +51,15 @@ class BikeProfileRepository @Inject constructor(
             bikeName = name,
             fuelTankCapacityL = tankCapacity,
             gearCount = gearCount,
-            isActive = false // Will be activated below
+            displacementCc = displacementCc,
+            kerbWeightKg = kerbWeightKg,
+            riderWeightKg = riderWeightKg,
+            redlineRpm = redlineRpm,
+            shiftRpm = shiftRpm,
+            warmUpTempC = warmUpTempC,
+            remainingFuelL = tankCapacity,
+            baselineMileageKmL = baselineMileageKmL,
+            isActive = false
         )
 
         bikeProfileDao.insert(profile)
@@ -81,9 +79,6 @@ class BikeProfileRepository @Inject constructor(
         return profileId
     }
 
-    /**
-     * Sets the given profile as active, deactivating all others.
-     */
     suspend fun setActiveProfile(profileId: String) {
         bikeProfileDao.deactivateAll()
         bikeProfileDao.activate(profileId)
@@ -91,10 +86,7 @@ class BikeProfileRepository @Inject constructor(
     }
 
     /**
-     * Updates gear calibration ratios for a profile.
-     *
-     * @param profileId The profile to update.
-     * @param ratios Map of gear number to (minRatio, maxRatio) range.
+     * Updates gear calibration ratios for any profile by [profileId] (active or inactive).
      */
     suspend fun updateGearRatios(
         profileId: String,
@@ -105,52 +97,60 @@ class BikeProfileRepository @Inject constructor(
             json.put(gear.toString(), JSONArray().put(range.first).put(range.second))
         }
 
-        val profile = bikeProfileDao.getActiveOnce() ?: return
-        if (profile.profileId == profileId) {
-            bikeProfileDao.update(profile.copy(gearRatiosJson = json.toString()))
-            Log.i(TAG, "Gear ratios updated for $profileId: ${ratios.size} gears")
-        }
+        val profile = bikeProfileDao.getByIdOnce(profileId) ?: return
+        bikeProfileDao.update(profile.copy(gearRatiosJson = json.toString()))
+        Log.i(TAG, "Gear ratios updated for $profileId: ${ratios.size} gears")
     }
 
     /**
-     * Updates the voltage calibration offset for a profile.
+     * Updates the voltage calibration offset for any profile by [profileId] (active or inactive).
      */
     suspend fun updateVoltageOffset(profileId: String, offset: Float) {
-        val profile = bikeProfileDao.getActiveOnce() ?: return
-        if (profile.profileId == profileId) {
-            bikeProfileDao.update(profile.copy(voltageOffsetV = offset))
+        val profile = bikeProfileDao.getByIdOnce(profileId) ?: return
+        bikeProfileDao.update(profile.copy(voltageOffsetV = offset))
+    }
+
+    /**
+     * Updates TPS idle/WOT raw SAE bounds on the specified profile and applies immediately if active.
+     */
+    suspend fun updateTpsBounds(profileId: String, idlePct: Double, wotPct: Double) {
+        val profile = bikeProfileDao.getByIdOnce(profileId) ?: return
+        val updated = profile.copy(tpsIdlePct = idlePct, tpsWotPct = wotPct)
+        bikeProfileDao.update(updated)
+        if (updated.isActive) {
+            elm327Service.setTpsBounds(idlePct, wotPct)
+        }
+        Log.i(TAG, "TPS bounds updated for $profileId: idle=$idlePct%, wot=$wotPct%")
+    }
+
+    suspend fun updateProfileSpecs(profile: BikeProfileEntity) {
+        bikeProfileDao.update(profile)
+        if (profile.isActive) {
+            elm327Service.setTpsBounds(profile.tpsIdlePct, profile.tpsWotPct)
         }
     }
 
-    // ── ECU Discovery ───────────────────────────────────────────────
+    suspend fun incrementOdometer(profileId: String, deltaKm: Double) {
+        if (deltaKm <= 0.0) return
+        val profile = bikeProfileDao.getByIdOnce(profileId) ?: return
+        bikeProfileDao.updateOdometer(profileId, profile.currentOdometerKm + deltaKm)
+    }
 
-    /**
-     * Discovers supported PIDs by sending Mode 01 PID support queries:
-     * 0100, 0120, 0140 — each returns a 4-byte bitmask.
-     *
-     * Bit 0 (MSB) of 0100 response = PID 01 supported, bit 1 = PID 02, etc.
-     * Builds a Set<String> of supported PID codes (e.g. "0103", "0104", "0105").
-     *
-     * @return Set of supported PID codes in "01XX" format.
-     */
     suspend fun discoverSupportedPids(): Set<String> {
         val supportedPids = mutableSetOf<String>()
 
         val queries = listOf(
-            "0100" to 0x01,  // PIDs 01–20
-            "0120" to 0x21,  // PIDs 21–40
-            "0140" to 0x41   // PIDs 41–60
+            "0100" to 0x01,
+            "0120" to 0x21,
+            "0140" to 0x41
         )
 
         for ((query, startPid) in queries) {
             try {
                 val response = elm327Service.sendCommand(query) ?: continue
-
-                // Parse the hex response — expected format: "41 00 BE 1F A8 13" (or similar)
-                val bytes = parseResponseBytes(response, query)
+                val bytes = parseResponseBytes(response)
                 if (bytes.size < 4) continue
 
-                // Each byte's bits map to PIDs
                 for (byteIndex in 0..3) {
                     val byte = bytes[byteIndex]
                     for (bitIndex in 7 downTo 0) {
@@ -169,22 +169,17 @@ class BikeProfileRepository @Inject constructor(
         return supportedPids
     }
 
-    /**
-     * Parses hex bytes from an ELM327 response.
-     * E.g. "41 00 BE 1F A8 13" → [0xBE, 0x1F, 0xA8, 0x13]
-     * Strips the mode+PID prefix (first 2 bytes).
-     */
-    private fun parseResponseBytes(response: String, query: String): List<Int> {
+    private fun parseResponseBytes(response: String): List<Int> {
         val cleaned = response
             .replace("\r", "")
             .replace("\n", "")
             .replace(">", "")
             .trim()
 
-        // Split by spaces and filter valid hex tokens
-        val tokens = cleaned.split(" ").filter { it.length == 2 && it.all { c -> c in "0123456789ABCDEFabcdef" } }
+        val tokens = cleaned.split(" ").filter {
+            it.length == 2 && it.all { c -> c in "0123456789ABCDEFabcdef" }
+        }
 
-        // Skip mode+PID header (first 2 tokens: e.g. "41 00")
         return if (tokens.size > 2) {
             tokens.drop(2).map { it.toInt(16) }
         } else {

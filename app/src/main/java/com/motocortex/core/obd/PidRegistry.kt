@@ -140,6 +140,16 @@ object PidRegistry {
         isAtCommand = true
     )
 
+    val CONTROL_MODULE_VOLTAGE = ObdCommand(
+        command = "0142",
+        name = "ECU Voltage",
+        unit = "V",
+        dataBytes = 2,
+        decoder = { a, b -> ((a * 256) + b) / 1000.0 },
+        minValue = 0.0,
+        maxValue = 20.0
+    )
+
     // ── Additional PIDs (not in a polling group by default) ─────────
 
     val O2_VOLTAGE = ObdCommand(
@@ -171,9 +181,9 @@ object PidRegistry {
     val healthGroup: List<ObdCommand> = listOf(ENGINE_LOAD, INTAKE_AIR_TEMP, STFT_BANK1, LTFT_BANK1)
 
     /** PIDs polled every 10th cycle (~0.3 Hz) — low-priority diagnostics. */
-    val slowGroup: List<ObdCommand> = listOf(MAP, MAF, TIMING_ADVANCE, ADAPTER_VOLTAGE)
+    val slowGroup: List<ObdCommand> = listOf(MAP, MAF, TIMING_ADVANCE, ADAPTER_VOLTAGE, CONTROL_MODULE_VOLTAGE)
 
-    /** All 14 PIDs in a flat list. */
+    /** All 15 PIDs in a flat list. */
     val allPids: List<ObdCommand> = hudGroup + healthGroup + slowGroup + listOf(O2_VOLTAGE, FUEL_SYSTEM_STATUS)
 
     /** Lookup by command string. */

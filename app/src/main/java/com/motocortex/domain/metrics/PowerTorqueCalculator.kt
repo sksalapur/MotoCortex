@@ -1,0 +1,85 @@
+package com.motocortex.domain.metrics
+
+import kotlin.math.pow
+
+/**
+ * Estimates real-time shaft/brake power (kW, HP) and engine torque (Nm) from
+ * fuel mass flow and load-dependent brake thermal efficiency, with exponential
+ * moving-average (EMA) smoothing to damp single-cylinder RPM ripple.
+ */
+class PowerTorqueCalculator(
+    private val smoothingAlpha: Double = DEFAULT_EMA_ALPHA
+) {
+    companion object {
+        /** Gasoline density in kg/L matching [FuelEconomyCalculator]. */
+        private const val FUEL_DENSITY_KG_PER_L = 0.710
+
+        /** Lower heating value of gasoline in kJ/kg. */
+        private const val GASOLINE_LHV_KJ_PER_KG = 44_000.0
+
+        /** Mechanical horsepower conversion from kW (`1 HP = 0.7457 kW`). */
+        const val KW_TO_HP = 1.0 / 0.7457
+
+        /** Standard rotational power identity constant: `T[Nm] = P[kW] * 9548.8 / RPM`. */
+        private const val TORQUE_CONSTANT = 9548.8
+
+        private const val DEFAULT_EMA_ALPHA = 0.30
+    }
+
+    private var smoothedKw: Double = 0.0
+    private var smoothedTorqueNm: Double = 0.0
+    private var initialized: Boolean = false
+
+    /**
+     * Updates power & torque estimates for the current engine state.
+     *
+     * @param fuelFlowLhr Fuel flow rate in liters per hour (from MAF or Speed-Density).
+     * @param rpm Engine speed in RPM.
+     * @param engineLoadPct Calculated engine load in `0..100%` (defaults to 35% if missing).
+     */
+    fun update(
+        fuelFlowLhr: Double,
+        rpm: Double?,
+        engineLoadPct: Double?
+    ): PowerTorqueSnapshot {
+        if (rpm == null || rpm < 200.0 || fuelFlowLhr <= 0.0) {
+            reset()
+            return PowerTorqueSnapshot()
+        }
+
+        val loadFraction = ((engineLoadPct ?: 35.0).coerceIn(0.0, 100.0)) / 100.0
+        // Idle friction consumes most indicated work; peak efficiency rises smoothly toward ~38.5% at WOT
+        val thermalEfficiency = 0.06 + 0.325 * loadFraction.pow(0.65)
+
+        val fuelMassKgPerSec = (fuelFlowLhr * FUEL_DENSITY_KG_PER_L) / 3600.0
+        val rawKw = (fuelMassKgPerSec * GASOLINE_LHV_KJ_PER_KG * thermalEfficiency).coerceAtLeast(0.0)
+        val rawTorqueNm = ((rawKw * TORQUE_CONSTANT) / rpm).coerceAtLeast(0.0)
+
+        if (!initialized) {
+            smoothedKw = rawKw
+            smoothedTorqueNm = rawTorqueNm
+            initialized = true
+        } else {
+            smoothedKw = smoothingAlpha * rawKw + (1.0 - smoothingAlpha) * smoothedKw
+            smoothedTorqueNm = smoothingAlpha * rawTorqueNm + (1.0 - smoothingAlpha) * smoothedTorqueNm
+        }
+
+        return PowerTorqueSnapshot(
+            powerKw = smoothedKw,
+            powerHp = smoothedKw * KW_TO_HP,
+            torqueNm = smoothedTorqueNm
+        )
+    }
+
+    fun reset() {
+        smoothedKw = 0.0
+        smoothedTorqueNm = 0.0
+        initialized = false
+    }
+}
+
+data class PowerTorqueSnapshot(
+    val powerKw: Double = 0.0,
+    val powerHp: Double = 0.0,
+    val torqueNm: Double = 0.0
+)

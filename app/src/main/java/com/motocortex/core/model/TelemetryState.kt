@@ -3,12 +3,6 @@ package com.motocortex.core.model
 /**
  * Holds the latest decoded values for ALL OBD-II PIDs, plus a per-field
  * last-updated timestamp for staleness detection.
- *
- * All values are nullable — `null` means "not yet received" or "PID unsupported".
- * The UI layer uses [lastUpdatedMs] timestamps to show "stale" badges when data
- * hasn't refreshed within an expected window.
- *
- * This is exposed as `StateFlow<TelemetryState>` from `Elm327Service`.
  */
 data class TelemetryState(
     // ── HUD Group ───────────────────────────────────────────────────
@@ -21,7 +15,10 @@ data class TelemetryState(
     val coolantTempC: Double? = null,
     val coolantTempUpdatedMs: Long = 0L,
 
+    /** Calibrated 0–100% throttle position normalized by active BikeProfileEntity TPS bounds. */
     val throttlePct: Double? = null,
+    /** Raw uncalibrated SAE J1979 PID 0111 value (`a * 100 / 255.0`), used by the TPS Calibration Wizard. */
+    val rawThrottlePct: Double? = null,
     val throttleUpdatedMs: Long = 0L,
 
     // ── Health Group ────────────────────────────────────────────────
@@ -50,6 +47,10 @@ data class TelemetryState(
     val batteryVoltage: Double? = null,
     val batteryVoltageUpdatedMs: Long = 0L,
 
+    /** Control Module Voltage via OBD-II PID 0142 for ATRV harness drop cross-check. */
+    val ecuVoltage: Double? = null,
+    val ecuVoltageUpdatedMs: Long = 0L,
+
     // ── Additional ──────────────────────────────────────────────────
     val o2Voltage: Double? = null,
     val o2VoltageUpdatedMs: Long = 0L,
@@ -58,11 +59,9 @@ data class TelemetryState(
     val fuelSystemStatusUpdatedMs: Long = 0L,
 
     // ── Meta ────────────────────────────────────────────────────────
-    /** Global timestamp of the most recent successful PID decode. */
     val lastUpdatedMs: Long = 0L
 ) {
     companion object {
-        /** PID command code → field name mapping, used by the polling loop. */
         val PID_FIELD_MAP = mapOf(
             "010C" to "rpm",
             "010D" to "speedKmh",
@@ -76,6 +75,7 @@ data class TelemetryState(
             "0110" to "mafGps",
             "010E" to "timingAdvanceDeg",
             "ATRV" to "batteryVoltage",
+            "0142" to "ecuVoltage",
             "0114" to "o2Voltage",
             "0103" to "fuelSystemStatus"
         )

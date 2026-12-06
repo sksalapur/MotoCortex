@@ -16,6 +16,7 @@
     <!-- Foreground service — trip recording when screen off -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Notification — required for API 33+ -->
@@ -39,10 +40,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Trip recording foreground service — keeps telemetry alive with screen off -->
+        <!-- Trip recording foreground service — keeps telemetry & GPS alive with screen off -->
         <service
             android:name=".domain.trip.TripRecordingService"
-            android:foregroundServiceType="connectedDevice"
+            android:foregroundServiceType="connectedDevice|location"
             android:exported="false" />
 
         <receiver

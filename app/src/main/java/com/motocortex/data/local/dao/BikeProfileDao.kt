@@ -11,8 +11,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Data Access Object for [BikeProfileEntity].
  *
- * Manages multi-bike profiles. Only one profile is active at a time;
- * [setActive] deactivates all others before activating the target.
+ * Manages multi-bike profiles. Only one profile is active at a time.
  */
 @Dao
 interface BikeProfileDao {
@@ -23,6 +22,9 @@ interface BikeProfileDao {
     @Update
     suspend fun update(profile: BikeProfileEntity)
 
+    @Query("SELECT * FROM bike_profiles WHERE profileId = :profileId LIMIT 1")
+    suspend fun getByIdOnce(profileId: String): BikeProfileEntity?
+
     @Query("SELECT * FROM bike_profiles WHERE isActive = 1 LIMIT 1")
     fun getActive(): Flow<BikeProfileEntity?>
 
@@ -32,14 +34,18 @@ interface BikeProfileDao {
     @Query("SELECT * FROM bike_profiles ORDER BY bikeName ASC")
     fun getAll(): Flow<List<BikeProfileEntity>>
 
-    /**
-     * Sets the given profile as active, deactivating all others.
-     * Must be called within a transaction (Room handles this automatically
-     * for suspend DAO methods).
-     */
     @Query("UPDATE bike_profiles SET isActive = 0")
     suspend fun deactivateAll()
 
     @Query("UPDATE bike_profiles SET isActive = 1 WHERE profileId = :profileId")
     suspend fun activate(profileId: String)
+
+    @Query("UPDATE bike_profiles SET remainingFuelL = :remainingFuelL WHERE profileId = :profileId")
+    suspend fun updateRemainingFuel(profileId: String, remainingFuelL: Double)
+
+    @Query("UPDATE bike_profiles SET currentOdometerKm = :odometerKm WHERE profileId = :profileId")
+    suspend fun updateOdometer(profileId: String, odometerKm: Double)
+
+    @Query("UPDATE bike_profiles SET tpsIdlePct = :idlePct, tpsWotPct = :wotPct WHERE profileId = :profileId")
+    suspend fun updateTpsBounds(profileId: String, idlePct: Double, wotPct: Double)
 }
