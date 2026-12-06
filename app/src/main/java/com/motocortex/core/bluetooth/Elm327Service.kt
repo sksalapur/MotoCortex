@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
 import android.util.Log
+import com.motocortex.BuildConfig
 import com.motocortex.core.model.TelemetryState
 import com.motocortex.core.obd.ObdCommand
 import com.motocortex.core.obd.ObdResponse
@@ -118,6 +119,7 @@ class Elm327Service @Inject constructor() {
     private var connectedDevice: BluetoothDevice? = null
     private var connectionJob: Job? = null
     private var pollingJob: Job? = null
+    private var demoJob: Job? = null
 
     /** Last successfully decoded PID values — retained during reconnection. */
     private val lastKnownValues = mutableMapOf<String, Any>()
@@ -158,6 +160,8 @@ class Elm327Service @Inject constructor() {
      */
     @SuppressLint("MissingPermission")
     fun connect(device: BluetoothDevice) {
+        demoJob?.cancel()
+        demoJob = null
         connectionJob?.cancel()
         pollingJob?.cancel()
         connectionJob = serviceScope.launch {
@@ -223,6 +227,8 @@ class Elm327Service @Inject constructor() {
      * Disconnects from the ELM327 adapter and transitions to [ConnectionState.Disconnected].
      */
     fun disconnect() {
+        demoJob?.cancel()
+        demoJob = null
         pollingJob?.cancel()
         pollingJob = null
         connectionJob?.cancel()
@@ -267,6 +273,67 @@ class Elm327Service @Inject constructor() {
                 null
             }
         }
+    }
+
+    /**
+     * Debug-only helper that injects synthetic TVS Ronin 225 telemetry so UI
+     * screens can be verified without a physical ELM327 adapter.
+     */
+    fun startDebugDemoMode() {
+        if (!BuildConfig.DEBUG) return
+
+        connectionJob?.cancel()
+        pollingJob?.cancel()
+        demoJob?.cancel()
+
+        _connectionState.value = ConnectionState.Live(
+            protocol = "ISO 15765-4 CAN (Demo)",
+            elmVersion = "ELM327 v1.5 (Demo)"
+        )
+
+        fun emitSample() {
+            val now = System.currentTimeMillis()
+            _telemetryState.value = TelemetryState(
+                rpm = 4850.0,
+                rpmUpdatedMs = now,
+                speedKmh = 72.0,
+                speedUpdatedMs = now,
+                coolantTempC = 84.0,
+                coolantTempUpdatedMs = now,
+                throttlePct = 42.0,
+                throttleUpdatedMs = now,
+                engineLoadPct = 54.0,
+                engineLoadUpdatedMs = now,
+                intakeAirTempC = 34.0,
+                intakeAirTempUpdatedMs = now,
+                stftPct = 1.6,
+                stftUpdatedMs = now,
+                ltftPct = -0.8,
+                ltftUpdatedMs = now,
+                mapKpa = 72.0,
+                mapUpdatedMs = now,
+                mafGps = 4.85,
+                mafUpdatedMs = now,
+                timingAdvanceDeg = 22.5,
+                timingAdvanceUpdatedMs = now,
+                batteryVoltage = 14.1,
+                batteryVoltageUpdatedMs = now,
+                o2Voltage = 0.72,
+                o2VoltageUpdatedMs = now,
+                fuelSystemStatus = 2.0,
+                fuelSystemStatusUpdatedMs = now,
+                lastUpdatedMs = now
+            )
+        }
+
+        emitSample()
+        demoJob = serviceScope.launch {
+            while (isActive) {
+                delay(1000L)
+                emitSample()
+            }
+        }
+        Log.i(TAG, "Debug demo telemetry mode started")
     }
 
     /**

@@ -70,12 +70,27 @@ private val bottomNavRoutes = setOf(
     Routes.HUD, Routes.DIAGNOSTICS, Routes.TRIP, Routes.SETTINGS
 )
 
+private val supportedStartRoutes = setOf(
+    Routes.HUD,
+    Routes.HEALTH,
+    Routes.DIAGNOSTICS,
+    Routes.TRIP,
+    Routes.SETTINGS,
+    Routes.DEVICE_PICKER,
+    Routes.PROFILE_SETUP,
+    Routes.GEAR_CALIBRATION,
+    Routes.CALIBRATE_MOUNT
+)
+
 @Composable
 fun MotoCortexNavHost(
     navController: NavHostController,
+    startRoute: String = Routes.HUD,
+    debugHudTheme: String? = null,
     onEnterHud: () -> Unit = {},
     onLeaveHud: () -> Unit = {}
 ) {
+    val resolvedStartRoute = if (startRoute in supportedStartRoutes) startRoute else Routes.HUD
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val showBottomNav = currentRoute in bottomNavRoutes
@@ -102,7 +117,7 @@ fun MotoCortexNavHost(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Routes.HUD,
+            startDestination = resolvedStartRoute,
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(Routes.HUD) {

@@ -16,3 +16,5 @@ local.properties
 /app/build/
 /implementation_plan.md
 /gemini-code-*.md
+f43-analysis/
+build_artifacts/

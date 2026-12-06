@@ -1,6 +1,7 @@
 package com.motocortex.domain.metrics
 
 import android.util.Log
+import com.motocortex.BuildConfig
 import com.motocortex.core.bluetooth.ConnectionState
 import com.motocortex.core.bluetooth.Elm327Service
 import com.motocortex.data.local.dao.BikeProfileDao
@@ -47,6 +48,9 @@ class DerivedMetricsEngine @Inject constructor(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Volatile
+    private var isDemoMode = false
 
     // ── Calculators ─────────────────────────────────────────────────
 
@@ -101,6 +105,7 @@ class DerivedMetricsEngine @Inject constructor(
         // Observe telemetry updates and run calculators
         scope.launch {
             elm327Service.telemetryState.collect { telemetry ->
+                if (isDemoMode) return@collect
                 // Only process when connected
                 if (elm327Service.connectionState.value !is ConnectionState.Live) return@collect
 
@@ -171,6 +176,38 @@ class DerivedMetricsEngine @Inject constructor(
                 )
             }
         }
+    }
+
+    /**
+     * Debug-only helper injecting TVS Ronin 225 derived metrics for demo mode.
+     */
+    fun injectDebugDemoMetrics() {
+        if (!BuildConfig.DEBUG) return
+        isDemoMode = true
+        _derivedMetrics.value = DerivedMetrics(
+            instantKmL = 43.2,
+            rollingKmL = 43.2,
+            tripKmL = 43.2,
+            tripTotalFuelL = 1.6,
+            dteKm = 340.0,
+            isIdling = false,
+            fuelFlowLhr = 1.67,
+            crankingVerdict = BatteryVerdict.Cranking(
+                result = CrankingResult.BATTERY_HEALTHY,
+                rawVoltage = 10.9,
+                adjustedVoltage = 11.2,
+                voltageOffset = 0.3f
+            ),
+            chargingVerdict = BatteryVerdict.Charging(
+                result = ChargingResult.CHARGING_OK,
+                rawVoltage = 14.1,
+                adjustedVoltage = 14.4,
+                voltageOffset = 0.3f
+            ),
+            currentGear = GearState.Gear(4),
+            clutchSlipDetected = false,
+            ignitionState = IgnitionState.RUNNING
+        )
     }
 
     /**

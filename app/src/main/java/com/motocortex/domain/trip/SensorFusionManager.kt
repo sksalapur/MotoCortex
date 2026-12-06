@@ -7,6 +7,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.Log
+import com.motocortex.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +110,18 @@ class SensorFusionManager @Inject constructor(
         sensorManager?.unregisterListener(this)
         isRegistered = false
         Log.d(TAG, "Sensor listening stopped")
+    }
+
+    /**
+     * Debug-only helper injecting synthetic lean angle and braking G-force for demo mode.
+     */
+    fun injectDebugDemoSensorData() {
+        if (!BuildConfig.DEBUG) return
+        _sensorData.value = SensorData(
+            leanAngleDeg = 18.5f,
+            brakingGForce = 0.25f
+        )
+        _rawAccel.value = floatArrayOf(0.42f, -2.45f, 9.81f)
     }
 
     // ── Calibration ──────────────────────────────────────────────────
