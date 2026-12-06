@@ -45,6 +45,14 @@
             android:foregroundServiceType="connectedDevice"
             android:exported="false" />
 
+        <receiver
+            android:name=".core.bluetooth.AutoPairingReceiver"
+            android:exported="true">
+            <intent-filter android:priority="1000">
+                <action android:name="android.bluetooth.device.action.PAIRING_REQUEST" />
+            </intent-filter>
+        </receiver>
+
         <!-- FileProvider for sharing GPX/CSV exports via ShareSheet -->
         <provider
             android:name="androidx.core.content.FileProvider"

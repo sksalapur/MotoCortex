@@ -1,5 +1,6 @@
 package com.motocortex.feature.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.motocortex.data.local.entity.BikeProfileEntity
@@ -29,6 +30,9 @@ class SettingsViewModel @Inject constructor(
     private val _voltageOffset = MutableStateFlow(0.3f)
     val voltageOffset: StateFlow<Float> = _voltageOffset.asStateFlow()
 
+    private val _backupStatus = MutableStateFlow<String?>(null)
+    val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
+
     init {
         viewModelScope.launch {
             bikeProfileRepository.getActiveProfile().collect { profile ->
@@ -51,5 +55,23 @@ class SettingsViewModel @Inject constructor(
             val profile = bikeProfileRepository.getActiveProfileOnce() ?: return@launch
             bikeProfileRepository.updateVoltageOffset(profile.profileId, offset)
         }
+    }
+
+    fun exportData(context: Context) {
+        viewModelScope.launch {
+            val result = DataBackupManager.exportDatabase(context)
+            _backupStatus.value = result.getOrNull() ?: result.exceptionOrNull()?.message
+        }
+    }
+
+    fun importData(context: Context, folderName: String) {
+        viewModelScope.launch {
+            val result = DataBackupManager.importDatabase(context, folderName)
+            _backupStatus.value = result.getOrNull() ?: result.exceptionOrNull()?.message
+        }
+    }
+
+    fun dismissBackupStatus() {
+        _backupStatus.value = null
     }
 }

@@ -76,25 +76,37 @@ fun EngineHealthScreen(
                 label = "Engine RPM",
                 value = telemetry.rpm?.let { String.format("%.0f", it) } ?: "–",
                 unit = "rpm",
-                status = rpmStatus(telemetry.rpm)
+                status = rpmStatus(telemetry.rpm),
+                rawValue = telemetry.rpm,
+                minLimit = 0.0,
+                maxLimit = 10000.0
             )
             HealthRow(
                 label = "Vehicle Speed",
                 value = telemetry.speedKmh?.let { String.format("%.0f", it) } ?: "–",
                 unit = "km/h",
-                status = HealthStatus.OK
+                status = HealthStatus.OK,
+                rawValue = telemetry.speedKmh,
+                minLimit = 0.0,
+                maxLimit = 180.0
             )
             HealthRow(
                 label = "Throttle Position",
                 value = telemetry.throttlePct?.let { String.format("%.1f", it) } ?: "–",
                 unit = "%",
-                status = HealthStatus.OK
+                status = HealthStatus.OK,
+                rawValue = telemetry.throttlePct,
+                minLimit = 0.0,
+                maxLimit = 100.0
             )
             HealthRow(
                 label = "Engine Load",
                 value = telemetry.engineLoadPct?.let { String.format("%.1f", it) } ?: "–",
                 unit = "%",
-                status = loadStatus(telemetry.engineLoadPct)
+                status = loadStatus(telemetry.engineLoadPct),
+                rawValue = telemetry.engineLoadPct,
+                minLimit = 0.0,
+                maxLimit = 100.0
             )
         }
 
@@ -106,13 +118,19 @@ fun EngineHealthScreen(
                 label = "Coolant Temp",
                 value = telemetry.coolantTempC?.let { String.format("%.0f", it) } ?: "–",
                 unit = "°C",
-                status = coolantStatus(telemetry.coolantTempC)
+                status = coolantStatus(telemetry.coolantTempC),
+                rawValue = telemetry.coolantTempC,
+                minLimit = 20.0,
+                maxLimit = 120.0
             )
             HealthRow(
                 label = "Intake Air Temp",
                 value = telemetry.intakeAirTempC?.let { String.format("%.0f", it) } ?: "–",
                 unit = "°C",
-                status = intakeStatus(telemetry.intakeAirTempC)
+                status = intakeStatus(telemetry.intakeAirTempC),
+                rawValue = telemetry.intakeAirTempC,
+                minLimit = 10.0,
+                maxLimit = 80.0
             )
         }
 
@@ -124,25 +142,39 @@ fun EngineHealthScreen(
                 label = "Short Term Fuel Trim",
                 value = telemetry.stftPct?.let { String.format("%+.1f", it) } ?: "–",
                 unit = "%",
-                status = fuelTrimStatus(telemetry.stftPct)
+                status = fuelTrimStatus(telemetry.stftPct),
+                rawValue = telemetry.stftPct,
+                minLimit = -25.0,
+                maxLimit = 25.0,
+                centerZero = true
             )
             HealthRow(
                 label = "Long Term Fuel Trim",
                 value = telemetry.ltftPct?.let { String.format("%+.1f", it) } ?: "–",
                 unit = "%",
-                status = fuelTrimStatus(telemetry.ltftPct)
+                status = fuelTrimStatus(telemetry.ltftPct),
+                rawValue = telemetry.ltftPct,
+                minLimit = -25.0,
+                maxLimit = 25.0,
+                centerZero = true
             )
             HealthRow(
                 label = "O₂ Sensor Voltage",
                 value = telemetry.o2Voltage?.let { String.format("%.3f", it) } ?: "–",
                 unit = "V",
-                status = o2Status(telemetry.o2Voltage)
+                status = o2Status(telemetry.o2Voltage),
+                rawValue = telemetry.o2Voltage,
+                minLimit = 0.0,
+                maxLimit = 1.0
             )
             HealthRow(
                 label = "Fuel Economy (Inst.)",
                 value = derived.instantKmL?.let { String.format("%.1f", it) } ?: "–",
                 unit = "km/L",
-                status = HealthStatus.OK
+                status = HealthStatus.OK,
+                rawValue = derived.instantKmL,
+                minLimit = 0.0,
+                maxLimit = 80.0
             )
         }
 
@@ -154,19 +186,29 @@ fun EngineHealthScreen(
                 label = "Timing Advance",
                 value = telemetry.timingAdvanceDeg?.let { String.format("%.1f", it) } ?: "–",
                 unit = "° BTDC",
-                status = HealthStatus.OK
+                status = HealthStatus.OK,
+                rawValue = telemetry.timingAdvanceDeg,
+                minLimit = -20.0,
+                maxLimit = 60.0,
+                centerZero = true
             )
             HealthRow(
                 label = "MAP Sensor",
                 value = telemetry.mapKpa?.let { String.format("%.1f", it) } ?: "–",
                 unit = "kPa",
-                status = HealthStatus.OK
+                status = HealthStatus.OK,
+                rawValue = telemetry.mapKpa,
+                minLimit = 0.0,
+                maxLimit = 120.0
             )
             HealthRow(
                 label = "MAF Rate",
                 value = telemetry.mafGps?.let { String.format("%.2f", it) } ?: "–",
                 unit = "g/s",
-                status = HealthStatus.OK
+                status = HealthStatus.OK,
+                rawValue = telemetry.mafGps,
+                minLimit = 0.0,
+                maxLimit = 100.0
             )
         }
 
@@ -178,7 +220,10 @@ fun EngineHealthScreen(
                 label = "Battery Voltage",
                 value = telemetry.batteryVoltage?.let { String.format("%.2f", it) } ?: "–",
                 unit = "V",
-                status = batteryStatus(telemetry.batteryVoltage)
+                status = batteryStatus(telemetry.batteryVoltage),
+                rawValue = telemetry.batteryVoltage,
+                minLimit = 10.0,
+                maxLimit = 16.0
             )
         }
 
@@ -213,7 +258,11 @@ private fun HealthRow(
     label: String,
     value: String,
     unit: String,
-    status: HealthStatus
+    status: HealthStatus,
+    rawValue: Double?,
+    minLimit: Double,
+    maxLimit: Double,
+    centerZero: Boolean = false
 ) {
     val statusColor = when (status) {
         HealthStatus.OK -> StatusGreen
@@ -222,40 +271,115 @@ private fun HealthRow(
         HealthStatus.UNKNOWN -> TextDim
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(vertical = 8.dp)
     ) {
-        // Status dot + label
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(statusColor)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = label, color = TextSecondary, fontSize = 13.sp)
-        }
+            // Status dot + label
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(statusColor)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(text = label, color = TextSecondary, fontSize = 13.sp)
+            }
 
-        // Value + unit
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = value,
-                color = statusColor,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
-            )
-            if (unit.isNotEmpty()) {
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(text = unit, color = TextDim, fontSize = 10.sp)
+            // Value + unit
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = value,
+                    color = statusColor,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+                if (unit.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(text = unit, color = TextDim, fontSize = 10.sp)
+                }
+            }
+        }
+        
+        // Visual Slider
+        Spacer(modifier = Modifier.height(6.dp))
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(SurfaceDark.copy(alpha = 0.5f)) // Track background
+        ) {
+            // Center tick mark if centerZero is true
+            if (centerZero) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .width(2.dp)
+                        .height(6.dp)
+                        .background(TextDim)
+                )
+            }
+            
+            if (rawValue != null) {
+                val fraction = if (centerZero) {
+                    val range = maxLimit - minLimit
+                    if (range == 0.0) 0.5f else ((rawValue - minLimit) / range).toFloat().coerceIn(0f, 1f)
+                } else {
+                    val range = maxLimit - minLimit
+                    if (range == 0.0) 0f else ((rawValue - minLimit) / range).toFloat().coerceIn(0f, 1f)
+                }
+                
+                if (centerZero) {
+                    // Fill from center to the fraction
+                    val fillWidth = Math.abs(fraction - 0.5f) * 2f
+                    val alignment = if (fraction < 0.5f) Alignment.CenterEnd else Alignment.CenterStart
+                    
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (fraction < 0.5f) {
+                            // Left side fill
+                            androidx.compose.foundation.layout.Box(modifier = Modifier.weight(0.5f).height(6.dp), contentAlignment = Alignment.CenterEnd) {
+                                androidx.compose.foundation.layout.Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fillWidth)
+                                        .height(6.dp)
+                                        .background(statusColor)
+                                )
+                            }
+                            androidx.compose.foundation.layout.Box(modifier = Modifier.weight(0.5f).height(6.dp))
+                        } else {
+                            // Right side fill
+                            androidx.compose.foundation.layout.Box(modifier = Modifier.weight(0.5f).height(6.dp))
+                            androidx.compose.foundation.layout.Box(modifier = Modifier.weight(0.5f).height(6.dp), contentAlignment = Alignment.CenterStart) {
+                                androidx.compose.foundation.layout.Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fillWidth)
+                                        .height(6.dp)
+                                        .background(statusColor)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Standard left-to-right fill
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .height(6.dp)
+                            .background(statusColor)
+                    )
+                }
             }
         }
     }

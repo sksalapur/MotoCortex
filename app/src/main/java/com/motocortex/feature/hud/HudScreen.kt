@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -193,9 +195,20 @@ fun HudScreen(
 
                 // Trip FAB — beside the strip, not overlapping
                 val isRecording = tripState is TripState.Recording
+                val context = LocalContext.current
                 FloatingActionButton(
                     onClick = {
-                        if (isRecording) viewModel.stopTrip() else viewModel.startTrip()
+                        if (isRecording) {
+                            viewModel.stopTrip()
+                        } else if (connectionState is ConnectionState.Live) {
+                            viewModel.startTrip()
+                        } else {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Cannot start trip: ELM327 not connected",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     },
                     modifier = Modifier.size(48.dp),
                     containerColor = if (isRecording) StatusRed else PrimaryCyan,
@@ -524,8 +537,10 @@ private fun MetricCard(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = modifier
             .background(SurfaceDark, RoundedCornerShape(16.dp))
+            .heightIn(min = 100.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Text(
@@ -534,13 +549,15 @@ private fun MetricCard(
             fontSize = valueFontSize.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 1
         )
         Text(
             text = label,
             color = TextSecondary,
             fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
         )
     }
 }

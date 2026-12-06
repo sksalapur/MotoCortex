@@ -261,8 +261,8 @@ class TripManager @Inject constructor(
 
                         if (prevLat != null && prevLon != null) {
                             val distKm = haversineKm(prevLat, prevLon, location.latitude, location.longitude)
-                            // Filter out GPS jitter (< 2m)
-                            if (distKm > 0.002) {
+                            // Prefer OBD speed integration; fall back to GPS Haversine if OBD speed is unavailable
+                            if (elm327Service.telemetryState.value.speedKmh == null && distKm > 0.002) {
                                 totalDistanceKm += distKm
                             }
                         }
@@ -300,9 +300,12 @@ class TripManager @Inject constructor(
         recordingJob?.cancel()
         recordingJob = scope.launch {
             val sampleBuffer = mutableListOf<TelemetrySampleEntity>()
+            var lastSampleTimeMs = System.currentTimeMillis()
 
             while (isActive) {
                 val now = System.currentTimeMillis()
+                val dtSec = (now - lastSampleTimeMs) / 1000.0
+                lastSampleTimeMs = now
                 val telemetry = elm327Service.telemetryState.value
                 val derived = derivedMetricsEngine.derivedMetrics.value
 
@@ -329,6 +332,9 @@ class TripManager @Inject constructor(
 
                 // Update running totals
                 val speed = telemetry.speedKmh ?: 0.0
+                if (telemetry.speedKmh != null && dtSec > 0.0 && dtSec < 5.0) {
+                    totalDistanceKm += (speed / 3600.0) * dtSec
+                }
                 maxSpeedKmh = max(maxSpeedKmh, speed)
                 sumSpeed += speed
                 speedSamples++

@@ -17,15 +17,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,6 +48,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.motocortex.ui.theme.DarkBackground
 import com.motocortex.ui.theme.PrimaryCyan
 import com.motocortex.ui.theme.PrimaryCyanDim
+import com.motocortex.ui.theme.StatusAmber
 import com.motocortex.ui.theme.StatusGreen
 import com.motocortex.ui.theme.StatusRed
 import com.motocortex.ui.theme.SurfaceDark
@@ -64,6 +71,16 @@ fun SettingsScreen(
     val activeProfile by viewModel.activeProfile.collectAsState()
     val allProfiles by viewModel.allProfiles.collectAsState()
     val voltageOffset by viewModel.voltageOffset.collectAsState()
+    val backupStatus by viewModel.backupStatus.collectAsState()
+
+    val context = LocalContext.current
+
+    LaunchedEffect(backupStatus) {
+        backupStatus?.let { msg ->
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+            viewModel.dismissBackupStatus()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -263,6 +280,104 @@ fun SettingsScreen(
                 color = TextDim,
                 fontSize = 11.sp
             )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // ═══════════════════════════════════════════════════════════
+        // Data Backup (Local Offline Export/Import)
+        // ═══════════════════════════════════════════════════════════
+        SectionHeader("Data Backup")
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SurfaceDark, RoundedCornerShape(12.dp))
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "Export all MotoCortex data (profiles, calibrations, and trips) to your Downloads folder, or import a previous backup.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            var showImportDialog by remember { mutableStateOf(false) }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = { viewModel.exportData(context) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SurfaceVariantDark,
+                        contentColor = PrimaryCyan
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Export")
+                }
+
+                Button(
+                    onClick = { showImportDialog = true },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SurfaceVariantDark,
+                        contentColor = StatusAmber
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Import")
+                }
+            }
+
+            if (showImportDialog) {
+                var folderName by remember { mutableStateOf("") }
+                AlertDialog(
+                    onDismissRequest = { showImportDialog = false },
+                    containerColor = SurfaceDark,
+                    title = { Text("Import Data", color = TextPrimary) },
+                    text = {
+                        Column {
+                            Text(
+                                "Enter the backup folder name (e.g. MotoCortex_Backup_2026...) located in your Downloads folder. This will OVERWRITE current data. App restart required.",
+                                color = TextSecondary,
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = folderName,
+                                onValueChange = { folderName = it },
+                                label = { Text("Folder Name", color = TextDim) },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary
+                                )
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    viewModel.importData(context, folderName)
+                                    showImportDialog = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Confirm Import")
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showImportDialog = false }) {
+                            Text("Cancel", color = TextDim)
+                        }
+                    }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
