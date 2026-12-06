@@ -92,6 +92,9 @@ dependencies {
     // Google Play Services — GPS Location
     implementation(libs.play.services.location)
 
+    // OSM Tile Maps (used strictly post-ride when online, with offline Canvas fallback)
+    implementation(libs.osmdroid.android)
+
     // Unit Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

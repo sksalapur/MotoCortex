@@ -66,21 +66,21 @@ Started: 2026-12-07
 ---
 
 ### PHASE 3: Deep Diagnostics + Performance Lab + Service Log + Trip Maps + Rider Score
-- [ ] **3.1 Expanded DTC Database & Multi-Frame ISO-TP Diagnostics**
-  - [ ] Expand `assets/dtc_codes.json` with rich P0/P1/P2/U0/C0/B0 explanations
-  - [ ] Upgrade `DiagnosticRepository`: multi-frame ISO-TP + Modes `03`/`07`/`0A`/`02` freeze frame + persist to `dtc_history`
-  - [ ] Redesign `DiagnosticsScreen` with Active vs. History tabs & expandable diagnosis cards
-- [ ] **3.2 Performance Test Suite (`PerformanceLabScreen`)**
-  - [ ] Temporary High-Speed Polling Mode in `Elm327Service` (`010D` + `010C` rapid loop) fused with 50 Hz accel
-  - [ ] Arm-and-launch tests (`0_60`, `0_100`, `60_0_BRAKE`, `QUARTER_MILE`, `TOP_SPEED`) saved to `performance_runs`
-- [ ] **3.3 Service & Maintenance Tracker (`ServiceLogScreen`)**
-  - [ ] Automatic trip odometer increment + manual odometer sync + INR cost/interval progress bars
-- [ ] **3.4 Trip Maps & Multi-Dimensional Rider Score**
-  - [ ] Add `INTERNET` permission + OSM/MapLibre route polyline in `PostRideSummaryScreen` + offline Canvas fallback + `Geocoder` start/end names
-  - [ ] Upgrade `RiderScoreCalculator` (4-dimension 0–100 rating) + Rider Rating & Trends view
-- [ ] **3.5 Phase 3 Tests, Visual Audit & Checkpoint**
-  - [ ] Unit tests (`IsoTpDtcParserTest`, `PerformanceCalculatorTest`, `RiderScoreCalculatorTest`)
-  - [ ] Demo fixtures + screenshots (`Diagnostics`, `Trips`, `PostRideSummary`, `PerformanceLab`, `ServiceLog`, `RiderScore`), self-inspect, commit `feat(phase-3): ...`
+- [x] **3.1 Expanded DTC Database & Multi-Frame ISO-TP Diagnostics**
+  - [x] Expand `assets/dtc_codes.json` to 185 SAE J2012 codes (P0/P1/P2/U0/C0/B0/B1 with rich descriptions & motorcycle checks)
+  - [x] `IsoTpDtcParser.kt` & `DiagnosticRepository`: multi-frame ISO-TP (`0:`/`1:`/`2:` & CAN `10 XX`/`21..2F`) + Modes `03`/`07`/`0A`/`02` freeze frame + persist to `dtc_history`
+  - [x] Redesign `DiagnosticsScreen` with Active vs. History tabs & expandable diagnosis + freeze-frame cards
+- [x] **3.2 Performance Test Suite (`PerformanceLabScreen`)**
+  - [x] Temporary High-Speed Polling Mode in `Elm327Service` (`010D` + `010C` rapid loop) fused with 50 Hz longitudinal accel in `PerformanceCalculator.kt`
+  - [x] Arm-and-launch tests (`0_60`, `0_100`, `60_0_BRAKE`, `QUARTER_MILE`, `TOP_SPEED`) saved to `performance_runs` with PB tracking
+- [x] **3.3 Service & Maintenance Tracker (`ServiceLogScreen`)**
+  - [x] `ServiceRepository.kt` + `ServiceLogViewModel.kt` + `ServiceLogScreen.kt` with auto trip odo increment, manual odo sync, INR spend total & interval progress bars
+- [x] **3.4 Trip Maps & Multi-Dimensional Rider Score**
+  - [x] Add `INTERNET` permission + OSMDroid (`6.1.20`) route polyline in `PostRideSummaryScreen` + offline Canvas Speed Trace fallback + `LocationResolver` (`Geocoder`) start/end names
+  - [x] Upgrade `RiderScoreCalculator` (4-dimension 0–100 rating) + `RiderScoreScreen` trends & coaching view
+- [x] **3.5 Phase 3 Tests, Visual Audit & Checkpoint**
+  - [x] Unit tests (`IsoTpDtcParserTest` 5, `PerformanceCalculatorTest` 4, `RiderScoreCalculatorTest` 3 — **35/35 total passed**)
+  - [x] Demo fixtures (`DemoDataSeeder.kt`) + screenshots (`Diagnostics`, `Trips`, `PostRideSummary`, `PerformanceLab`, `ServiceLog`, `RiderScore`), visual audit & polish, committed Phase 3
 
 ---
 

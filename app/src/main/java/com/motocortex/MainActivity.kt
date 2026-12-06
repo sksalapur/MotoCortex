@@ -10,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
+import com.motocortex.app.DemoDataSeeder
 import com.motocortex.app.navigation.MotoCortexNavHost
 import com.motocortex.app.navigation.Routes
 import com.motocortex.core.bluetooth.Elm327Service
@@ -19,6 +21,7 @@ import com.motocortex.domain.metrics.DerivedMetricsEngine
 import com.motocortex.domain.trip.SensorFusionManager
 import com.motocortex.ui.theme.MotoCortexTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -47,6 +50,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var cockpitPreferences: CockpitPreferences
+
+    @Inject
+    lateinit var demoDataSeeder: DemoDataSeeder
 
     private lateinit var insetsController: WindowInsetsControllerCompat
 
@@ -78,6 +84,9 @@ class MainActivity : ComponentActivity() {
                     nearShiftDemo = shiftDemo
                 )
                 sensorFusionManager.injectDebugDemoSensorData()
+                lifecycleScope.launch {
+                    demoDataSeeder.seedIfDebug()
+                }
             }
             val requestedRoute = intent?.getStringExtra(EXTRA_DEBUG_START_ROUTE)
             if (!requestedRoute.isNullOrBlank()) {

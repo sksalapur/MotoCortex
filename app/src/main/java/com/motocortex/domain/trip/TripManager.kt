@@ -58,7 +58,8 @@ class TripManager @Inject constructor(
     private val elm327Service: Elm327Service,
     private val derivedMetricsEngine: DerivedMetricsEngine,
     private val sensorFusionManager: SensorFusionManager,
-    private val riderScoreCalculator: RiderScoreCalculator
+    private val riderScoreCalculator: RiderScoreCalculator,
+    private val locationResolver: LocationResolver
 ) {
     companion object {
         private const val TAG = "TripManager"
@@ -196,8 +197,16 @@ class TripManager @Inject constructor(
                 val riderScore = riderScoreCalculator.calculateScore(
                     samples = samples,
                     tripAverageKmL = avgMileage,
-                    baselineKmL = profile?.baselineMileageKmL ?: 40.0
+                    baselineKmL = profile?.baselineMileageKmL ?: 40.0,
+                    shiftRpm = profile?.shiftRpm ?: 6500,
+                    redlineRpm = profile?.redlineRpm ?: 8500,
+                    warmUpTempC = profile?.warmUpTempC ?: 65.0
                 )
+
+                val firstGps = samples.firstOrNull { it.latitude != null && it.longitude != null }
+                val lastGps = samples.lastOrNull { it.latitude != null && it.longitude != null }
+                val startName = locationResolver.resolvePlaceName(firstGps?.latitude, firstGps?.longitude)
+                val endName = locationResolver.resolvePlaceName(lastGps?.latitude, lastGps?.longitude)
 
                 val existing = tripDao.getById(tripId) ?: TripSummaryEntity(
                     tripId = tripId,
@@ -224,7 +233,10 @@ class TripManager @Inject constructor(
                         peakTorqueNm = peakTorqueNm,
                         maxBrakingG = maxBrakingG,
                         maxLateralG = maxLateralG,
-                        riderAggressionScore = riderScore.score
+                        startLocationName = startName ?: existing.startLocationName,
+                        endLocationName = endName ?: existing.endLocationName,
+                        riderAggressionScore = riderScore.score,
+                        riderScoreBreakdownJson = riderScore.breakdown.toJson()
                     )
                 )
 

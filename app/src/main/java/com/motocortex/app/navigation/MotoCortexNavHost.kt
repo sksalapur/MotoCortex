@@ -26,12 +26,15 @@ import androidx.navigation.navArgument
 import com.motocortex.feature.diagnostics.DiagnosticsScreen
 import com.motocortex.feature.health.EngineHealthScreen
 import com.motocortex.feature.hud.HudScreen
+import com.motocortex.feature.performance.PerformanceLabScreen
 import com.motocortex.feature.profile.GearCalibrationScreen
 import com.motocortex.feature.profile.ProfileSetupWizard
+import com.motocortex.feature.service.ServiceLogScreen
 import com.motocortex.feature.settings.CalibrateMountScreen
 import com.motocortex.feature.settings.DevicePickerScreen
 import com.motocortex.feature.settings.SettingsScreen
 import com.motocortex.feature.trip.PostRideSummaryScreen
+import com.motocortex.feature.trip.RiderScoreScreen
 import com.motocortex.feature.trip.TripHistoryScreen
 import com.motocortex.ui.components.MotoIcons
 import com.motocortex.ui.theme.LocalCockpitColors
@@ -62,7 +65,10 @@ private val supportedStartRoutes = setOf(
     Routes.DEVICE_PICKER,
     Routes.PROFILE_SETUP,
     Routes.GEAR_CALIBRATION,
-    Routes.CALIBRATE_MOUNT
+    Routes.CALIBRATE_MOUNT,
+    Routes.PERFORMANCE_LAB,
+    Routes.SERVICE_LOG,
+    Routes.RIDER_SCORE
 )
 
 @Composable
@@ -74,7 +80,11 @@ fun MotoCortexNavHost(
     onLeaveHud: () -> Unit = {}
 ) {
     val colors = LocalCockpitColors.current
-    val resolvedStartRoute = if (startRoute in supportedStartRoutes) startRoute else Routes.HUD
+    val resolvedStartRoute = if (startRoute in supportedStartRoutes || startRoute.startsWith("post_ride_summary/")) {
+        startRoute
+    } else {
+        Routes.HUD
+    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val showBottomNav = currentRoute in bottomNavRoutes
@@ -131,6 +141,15 @@ fun MotoCortexNavHost(
                 TripHistoryScreen(
                     onNavigateToSummary = { tripId ->
                         navController.navigate(Routes.postRideSummary(tripId))
+                    },
+                    onNavigateToPerformanceLab = {
+                        navController.navigate(Routes.PERFORMANCE_LAB)
+                    },
+                    onNavigateToServiceLog = {
+                        navController.navigate(Routes.SERVICE_LOG)
+                    },
+                    onNavigateToRiderScore = {
+                        navController.navigate(Routes.RIDER_SCORE)
                     }
                 )
             }
@@ -145,6 +164,12 @@ fun MotoCortexNavHost(
                     },
                     onNavigateToCalibrateMount = {
                         navController.navigate(Routes.CALIBRATE_MOUNT)
+                    },
+                    onNavigateToServiceLog = {
+                        navController.navigate(Routes.SERVICE_LOG)
+                    },
+                    onNavigateToPerformanceLab = {
+                        navController.navigate(Routes.PERFORMANCE_LAB)
                     }
                 )
             }
@@ -174,6 +199,30 @@ fun MotoCortexNavHost(
                 PostRideSummaryScreen(
                     onDismiss = {
                         navController.popBackStack(Routes.HUD, inclusive = false)
+                    },
+                    onNavigateToRiderTrends = {
+                        navController.navigate(Routes.RIDER_SCORE)
+                    }
+                )
+            }
+
+            composable(Routes.PERFORMANCE_LAB) {
+                PerformanceLabScreen(
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Routes.SERVICE_LOG) {
+                ServiceLogScreen(
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Routes.RIDER_SCORE) {
+                RiderScoreScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenTripSummary = { tripId ->
+                        navController.navigate(Routes.postRideSummary(tripId))
                     }
                 )
             }

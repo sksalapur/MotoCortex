@@ -144,6 +144,13 @@ class Elm327Service @Inject constructor() {
     @Volatile
     private var tpsWotPct: Double = 88.0
 
+    @Volatile
+    private var highSpeedMode: Boolean = false
+
+    fun setHighSpeedPolling(enabled: Boolean) {
+        highSpeedMode = enabled
+    }
+
     /**
      * Updates the raw TPS bounds normalized into `0.0..100.0%` calibrated throttle.
      */
@@ -246,6 +253,7 @@ class Elm327Service @Inject constructor() {
      * Disconnects from the ELM327 adapter and transitions to [ConnectionState.Disconnected].
      */
     fun disconnect() {
+        highSpeedMode = false
         demoJob?.cancel()
         demoJob = null
         pollingJob?.cancel()
@@ -398,6 +406,12 @@ class Elm327Service @Inject constructor() {
 
             while (isActive && _connectionState.value is ConnectionState.Live) {
                 cycleCount++
+
+                if (highSpeedMode) {
+                    pollGroup(listOf(PidRegistry.SPEED, PidRegistry.RPM))
+                    decrementBackoffs()
+                    continue
+                }
 
                 // Always poll HUD group
                 pollGroup(PidRegistry.hudGroup)

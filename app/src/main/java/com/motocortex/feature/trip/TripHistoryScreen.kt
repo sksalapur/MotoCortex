@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,6 +46,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.motocortex.data.local.entity.TripSummaryEntity
 import com.motocortex.ui.components.CockpitCard
 import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.components.CockpitPillButton
 import com.motocortex.ui.components.MotoIcons
 import com.motocortex.ui.theme.LocalCockpitColors
 import com.motocortex.ui.theme.tabular
@@ -62,6 +65,9 @@ import java.util.Locale
 @Composable
 fun TripHistoryScreen(
     onNavigateToSummary: (tripId: String) -> Unit,
+    onNavigateToPerformanceLab: () -> Unit = {},
+    onNavigateToServiceLog: () -> Unit = {},
+    onNavigateToRiderScore: () -> Unit = {},
     viewModel: TripHistoryViewModel = hiltViewModel()
 ) {
     val colors = LocalCockpitColors.current
@@ -110,6 +116,31 @@ fun TripHistoryScreen(
             title = "Trip History",
             subtitle = if (trips.isNotEmpty()) "${trips.size} ride${if (trips.size == 1) "" else "s"} • swipe left to delete" else "Recorded GPS + OBD rides"
         )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CockpitPillButton(
+                text = "Perf Lab",
+                icon = MotoIcons.BoltPower,
+                onClick = onNavigateToPerformanceLab
+            )
+            CockpitPillButton(
+                text = "Rider Score",
+                icon = MotoIcons.HudGauge,
+                onClick = onNavigateToRiderScore
+            )
+            CockpitPillButton(
+                text = "Service Log",
+                icon = MotoIcons.Diagnostics,
+                onClick = onNavigateToServiceLog
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         if (trips.isEmpty()) {
             Box(
@@ -209,14 +240,16 @@ private fun TripHistoryCard(
     val durationStr = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
 
     val aggressionColor = when {
-        trip.riderAggressionScore <= 30f -> colors.secondary
-        trip.riderAggressionScore <= 60f -> colors.warn
-        else -> colors.danger
+        trip.riderAggressionScore >= 85f -> colors.secondary
+        trip.riderAggressionScore >= 65f -> colors.warn
+        trip.riderAggressionScore > 0f -> colors.danger
+        else -> colors.dimInk
     }
     val aggressionLabel = when {
-        trip.riderAggressionScore <= 30f -> "Eco"
-        trip.riderAggressionScore <= 60f -> "Balanced"
-        else -> "Sport"
+        trip.riderAggressionScore >= 85f -> "Precision"
+        trip.riderAggressionScore >= 65f -> "Balanced"
+        trip.riderAggressionScore > 0f -> "Spirited"
+        else -> "N/A"
     }
 
     CockpitCard(
@@ -230,11 +263,25 @@ private fun TripHistoryCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                val placeHeader = listOfNotNull(
+                    trip.startLocationName?.takeIf { it.isNotBlank() },
+                    trip.endLocationName?.takeIf { it.isNotBlank() }
+                ).takeIf { it.isNotEmpty() }?.joinToString(" → ")
+
+                if (placeHeader != null) {
+                    Text(
+                        text = placeHeader,
+                        color = colors.accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                }
                 Text(
                     text = dateFormat.format(Date(trip.startTimestamp)),
                     color = colors.ink,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = if (placeHeader != null) 12.sp else 14.sp,
+                    fontWeight = if (placeHeader != null) FontWeight.Medium else FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 

@@ -7,8 +7,10 @@ import com.motocortex.core.bluetooth.Elm327Service
 import com.motocortex.data.local.entity.DtcEntity
 import com.motocortex.data.repository.ActiveDtc
 import com.motocortex.data.repository.DiagnosticRepository
+import com.motocortex.data.repository.DtcHistoryItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +24,9 @@ import javax.inject.Inject
 /**
  * ViewModel for the Diagnostics screen.
  *
- * Uses [flatMapLatest] on [_searchQuery] so rapid typing never leaks stale collectors.
+ * Ensures the expanded SAE J2012 DTC catalog is synced on open,
+ * handles live Mode 03/07/0A + Mode 02 freeze-frame scans,
+ * exposes persistent fault history, and uses [flatMapLatest] for search.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -49,8 +53,17 @@ class DiagnosticsViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val dtcHistory: StateFlow<List<DtcHistoryItem>> = diagnosticRepository.getDtcHistory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _clearState = MutableStateFlow<ClearState>(ClearState.Idle)
     val clearState: StateFlow<ClearState> = _clearState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            diagnosticRepository.ensureDtcDatabaseUpToDate()
+        }
+    }
 
     fun scanDtcs() {
         viewModelScope.launch {
@@ -73,16 +86,12 @@ class DiagnosticsViewModel @Inject constructor(
             _clearState.value = ClearState.Clearing
             try {
                 val success = diagnosticRepository.clearDtcs()
-                _clearState.value = if (success) {
-                    ClearState.Success
-                } else {
-                    ClearState.Failed
-                }
+                _clearState.value = if (success) ClearState.Success else ClearState.Failed
                 if (success) {
-                    kotlinx.coroutines.delay(1000)
+                    delay(900)
                     scanDtcs()
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 _clearState.value = ClearState.Failed
             }
         }

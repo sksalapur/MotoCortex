@@ -75,6 +75,8 @@ fun SettingsScreen(
     onNavigateToProfileSetup: () -> Unit,
     onNavigateToGearCalibration: () -> Unit,
     onNavigateToCalibrateMount: () -> Unit = {},
+    onNavigateToServiceLog: () -> Unit = {},
+    onNavigateToPerformanceLab: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val colors = LocalCockpitColors.current
@@ -289,6 +291,23 @@ fun SettingsScreen(
                 accent = colors.secondary,
                 selected = true,
                 onClick = { showRefuelDialog = true },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CockpitPillButton(
+                text = "Service Log",
+                icon = MotoIcons.Diagnostics,
+                onClick = onNavigateToServiceLog,
+                modifier = Modifier.weight(1f)
+            )
+            CockpitPillButton(
+                text = "Perf Lab",
+                icon = MotoIcons.BoltPower,
+                onClick = onNavigateToPerformanceLab,
                 modifier = Modifier.weight(1f)
             )
         }

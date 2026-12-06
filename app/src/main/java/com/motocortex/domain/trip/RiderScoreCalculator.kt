@@ -1,126 +1,211 @@
 package com.motocortex.domain.trip
 
 import com.motocortex.data.local.entity.TelemetrySampleEntity
+import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Computes a rider aggression score (0–100) from a completed trip's telemetry.
+ * Multi-dimensional **Rider Rating (0–100, higher = cleaner/safer/more refined riding)**
+ * evaluated across 4 balanced dimensions (each 0–25 pts):
  *
- * ## Scoring dimensions (each 0–25, summed to 0–100)
- *
- * 1. **Throttle volatility**: Std dev of throttlePct — erratic throttle = higher score
- * 2. **Shift behavior**: Avg RPM at gear-change points (RPM drops with constant speed)
- *    Higher shift RPM = more aggressive
- * 3. **Braking intensity**: 90th percentile of braking G-force samples
- *    Harder braking = more aggressive
- * 4. **Fuel efficiency**: Trip average km/L relative to a baseline (default 40 km/L for Ronin)
- *    Worse mileage = more aggressive
- *
- * ## Score bands
- * - 0–30: **Eco** (green) — smooth, fuel-efficient riding
- * - 31–60: **Balanced** (amber) — moderate spirited riding
- * - 61–100: **Sport** (red) — aggressive riding style
+ * 1. **Smoothness (0–25)**: Progressive throttle transitions + avoidance of sudden brake stabs (>0.55g)
+ * 2. **Throttle & RPM Discipline (0–25)**: Warm-up respect (`< warmUpTempC` at high RPM),
+ *    redline avoidance, and disciplined shift timing relative to `shiftRpm`
+ * 3. **Cornering & Lean Safety (0–25)**: Smooth lean progression without abrupt wobble spikes or harsh brake/throttle snap mid-lean
+ * 4. **Efficiency & Mechanical Care (0–25)**: Fuel mileage relative to bike baseline, lugging avoidance, & safe coolant ceiling (`<= 104°C`)
  */
 @Singleton
 class RiderScoreCalculator @Inject constructor() {
 
     companion object {
-        private const val DEFAULT_BASELINE_KML = 40.0 // Ronin 225 best-case
+        private const val DEFAULT_BASELINE_KML = 40.0
+        private const val DEFAULT_SHIFT_RPM = 6500
+        private const val DEFAULT_REDLINE_RPM = 8500
+        private const val DEFAULT_WARMUP_TEMP_C = 65.0
     }
 
-    /**
-     * Calculates the aggression score from trip telemetry samples.
-     *
-     * @param samples List of telemetry samples from the trip
-     * @param tripAverageKmL Average fuel economy for the trip
-     * @param baselineKmL Theoretical best fuel economy for the bike
-     * @return Aggression score 0–100
-     */
     fun calculateScore(
         samples: List<TelemetrySampleEntity>,
         tripAverageKmL: Double,
-        baselineKmL: Double = DEFAULT_BASELINE_KML
+        baselineKmL: Double = DEFAULT_BASELINE_KML,
+        shiftRpm: Int = DEFAULT_SHIFT_RPM,
+        redlineRpm: Int = DEFAULT_REDLINE_RPM,
+        warmUpTempC: Double = DEFAULT_WARMUP_TEMP_C
     ): RiderScore {
         if (samples.size < 10) {
-            return RiderScore(0f, RiderBand.ECO, 0f, 0, 0f)
+            val emptyBreakdown = RiderScoreBreakdown(
+                smoothnessScore = 0f,
+                disciplineScore = 0f,
+                corneringScore = 0f,
+                efficiencyCareScore = 0f,
+                band = RiderBand.BALANCED.name,
+                avgShiftRpm = 0f,
+                hardBrakingEvents = 0,
+                coldRevEvents = 0
+            )
+            return RiderScore(
+                score = 0f,
+                band = RiderBand.BALANCED,
+                maxLeanAngle = 0f,
+                hardBrakingEvents = 0,
+                avgShiftRpm = 0f,
+                breakdown = emptyBreakdown
+            )
         }
 
-        // 1. Throttle volatility (0–25)
-        val throttleValues = samples.map { it.throttlePct.toDouble() }
-        val throttleStdDev = stdDev(throttleValues)
-        // Normalize: 0 stddev = 0 points, 30+ stddev = 25 points
-        val throttleScore = min(25f, (throttleStdDev / 30.0 * 25.0).toFloat())
+        // 1. Smoothness (0–25): penalize rapid throttle jerks + hard braking (>0.55g)
+        val throttleDeltas = mutableListOf<Double>()
+        val decelerationsG = mutableListOf<Float>()
+        for (i in 1 until samples.size) {
+            val dtSec = ((samples[i].timestampMs - samples[i - 1].timestampMs) / 1000.0).coerceAtLeast(0.1)
+            val dTps = abs(samples[i].throttlePct - samples[i - 1].throttlePct) / dtSec
+            throttleDeltas.add(dTps)
 
-        // 2. Shift behavior — detect gear changes (RPM drops > 1000 with speed delta < 5 km/h)
+            val speedDropMps = (samples[i - 1].speedKmh - samples[i].speedKmh) / 3.6
+            val decelG = (speedDropMps / dtSec / 9.81).toFloat()
+            if (decelG > 0f) decelerationsG.add(decelG)
+        }
+        val avgThrottleJerk = if (throttleDeltas.isNotEmpty()) throttleDeltas.average() else 0.0
+        val hardBrakingEvents = decelerationsG.count { it > 0.55f }
+        val hardBrakeRate = hardBrakingEvents.toDouble() / samples.size
+        // Jerk <= 4 %/s is buttery smooth; 30 %/s loses up to 15 pts; hard brakes lose up to 10 pts
+        val jerkPenalty = ((avgThrottleJerk - 4.0).coerceAtLeast(0.0) / 26.0 * 15.0).coerceIn(0.0, 15.0)
+        val brakePenalty = (hardBrakeRate * 200.0).coerceIn(0.0, 10.0)
+        val smoothnessScore = (25.0 - jerkPenalty - brakePenalty).toFloat().coerceIn(0f, 25f)
+
+        // 2. Throttle & RPM Discipline (0–25)
         val shiftRpms = mutableListOf<Int>()
         for (i in 1 until samples.size) {
             val rpmDrop = samples[i - 1].rpm - samples[i].rpm
             val speedDelta = abs(samples[i].speedKmh - samples[i - 1].speedKmh)
-            if (rpmDrop > 1000 && speedDelta < 5) {
-                shiftRpms.add(samples[i - 1].rpm) // RPM before the shift
+            if (rpmDrop > 900 && speedDelta <= 6) {
+                shiftRpms.add(samples[i - 1].rpm)
             }
         }
-        val avgShiftRpm = if (shiftRpms.isNotEmpty()) shiftRpms.average() else 3000.0
-        // Normalize: 3000 RPM = 0 pts, 8000+ RPM = 25 pts
-        val shiftScore = min(25f, ((avgShiftRpm - 3000.0) / 5000.0 * 25.0).toFloat().coerceAtLeast(0f))
+        val avgShiftRpm = if (shiftRpms.isNotEmpty()) shiftRpms.average() else (shiftRpm * 0.85)
+        val coldRevEvents = samples.count {
+            it.coolantTempC < warmUpTempC && it.rpm > 4500 && it.speedKmh > 0
+        }
+        val overRevEvents = samples.count { it.rpm >= redlineRpm }
+        val coldRevPenalty = (coldRevEvents.toDouble() / samples.size * 120.0).coerceIn(0.0, 12.0)
+        val overRevPenalty = (overRevEvents.toDouble() / samples.size * 140.0).coerceIn(0.0, 8.0)
+        val highShiftPenalty = if (avgShiftRpm > shiftRpm + 500) {
+            ((avgShiftRpm - shiftRpm - 500) / 2000.0 * 5.0).coerceIn(0.0, 5.0)
+        } else 0.0
+        val disciplineScore = (25.0 - coldRevPenalty - overRevPenalty - highShiftPenalty).toFloat().coerceIn(0f, 25f)
 
-        // 3. Braking intensity — 90th percentile of braking G values
-        val brakingValues = samples.mapNotNull { it.leanAngleDeg } // Lean data exists = sensor active
-        // Since we don't have braking G stored directly, use speed deceleration as proxy
-        val decelerations = mutableListOf<Float>()
+        // 3. Cornering & Lean Safety (0–25)
+        val leans = samples.mapNotNull { it.leanAngleDeg }
+        val maxLean = leans.maxOfOrNull { abs(it) } ?: 0f
+        var abruptLeanChanges = 0
+        var hardBrakeInDeepLean = 0
         for (i in 1 until samples.size) {
-            val timeDelta = (samples[i].timestampMs - samples[i - 1].timestampMs) / 1000.0
-            if (timeDelta > 0) {
-                val speedDeltaMs = (samples[i - 1].speedKmh - samples[i].speedKmh) / 3.6 // m/s
-                val gForce = (speedDeltaMs / timeDelta / 9.81).toFloat()
-                if (gForce > 0) decelerations.add(gForce)
-            }
+            val l0 = samples[i - 1].leanAngleDeg ?: continue
+            val l1 = samples[i].leanAngleDeg ?: continue
+            val dtSec = ((samples[i].timestampMs - samples[i - 1].timestampMs) / 1000.0).coerceAtLeast(0.1)
+            val rollRate = abs(l1 - l0) / dtSec
+            if (rollRate > 38.0) abruptLeanChanges++
+
+            val speedDropMps = (samples[i - 1].speedKmh - samples[i].speedKmh) / 3.6
+            val decelG = (speedDropMps / dtSec / 9.81)
+            if (abs(l1) >= 28f && decelG >= 0.40) hardBrakeInDeepLean++
         }
-        val p90Braking = if (decelerations.size >= 10) {
-            decelerations.sorted()[(decelerations.size * 0.9).toInt()]
-        } else 0f
-        // Normalize: 0 G = 0 pts, 0.8 G+ = 25 pts
-        val brakingScore = min(25f, (p90Braking / 0.8f * 25f))
+        val rollWobblePenalty = (abruptLeanChanges.toDouble() / samples.size * 80.0).coerceIn(0.0, 12.0)
+        val trailBrakePenalty = (hardBrakeInDeepLean * 2.5).coerceIn(0.0, 10.0)
+        val extremeAnglePenalty = if (maxLean > 48f) min(3.0, (maxLean - 48f) * 0.4) else 0.0
+        val corneringScore = (25.0 - rollWobblePenalty - trailBrakePenalty - extremeAnglePenalty).toFloat().coerceIn(0f, 25f)
 
-        // 4. Fuel efficiency — ratio to baseline
-        val fuelScore = if (tripAverageKmL > 0 && baselineKmL > 0) {
-            val ratio = tripAverageKmL / baselineKmL // 1.0 = perfect, 0.5 = twice as much fuel
-            // Lower ratio = more aggressive; ratio 1.0 = 0 pts, ratio 0.25 = 25 pts
-            min(25f, ((1.0 - ratio.coerceAtMost(1.0)) * 33.3).toFloat())
-        } else 0f
+        // 4. Efficiency & Mechanical Care (0–25)
+        val efficiencyPts = if (tripAverageKmL > 0.0 && baselineKmL > 0.0) {
+            val ratio = (tripAverageKmL / baselineKmL).coerceIn(0.25, 1.1)
+            ((ratio - 0.25) / 0.75 * 17.0).coerceIn(2.0, 17.0)
+        } else 12.0
+        val luggingSamples = samples.count {
+            it.speedKmh >= 15 && it.rpm in 800..2300 && it.throttlePct >= 65f
+        }
+        val overheatSamples = samples.count { it.coolantTempC >= 106 }
+        val lugPenalty = (luggingSamples.toDouble() / samples.size * 50.0).coerceIn(0.0, 4.0)
+        val heatPenalty = (overheatSamples.toDouble() / samples.size * 60.0).coerceIn(0.0, 4.0)
+        val careBonus = (8.0 - lugPenalty - heatPenalty).coerceIn(0.0, 8.0)
+        val efficiencyCareScore = (efficiencyPts + careBonus).toFloat().coerceIn(0f, 25f)
 
-        val totalScore = (throttleScore + shiftScore + brakingScore + fuelScore).coerceIn(0f, 100f)
+        val totalScore = (smoothnessScore + disciplineScore + corneringScore + efficiencyCareScore)
+            .coerceIn(0f, 100f)
 
         val band = when {
-            totalScore <= 30f -> RiderBand.ECO
-            totalScore <= 60f -> RiderBand.BALANCED
-            else -> RiderBand.SPORT
+            totalScore >= 85f -> RiderBand.ECO // Smooth / Apex precision (green)
+            totalScore >= 65f -> RiderBand.BALANCED
+            else -> RiderBand.SPORT // Aggressive / needs care
         }
 
-        // Max lean angle from trip
-        val maxLean = samples.mapNotNull { it.leanAngleDeg }.maxOfOrNull { abs(it) } ?: 0f
-
-        // Hard braking events (> 0.5G)
-        val hardBrakingCount = decelerations.count { it > 0.5f }
+        val breakdown = RiderScoreBreakdown(
+            smoothnessScore = smoothnessScore,
+            disciplineScore = disciplineScore,
+            corneringScore = corneringScore,
+            efficiencyCareScore = efficiencyCareScore,
+            band = band.displayName,
+            avgShiftRpm = avgShiftRpm.toFloat(),
+            hardBrakingEvents = hardBrakingEvents,
+            coldRevEvents = coldRevEvents
+        )
 
         return RiderScore(
             score = totalScore,
             band = band,
             maxLeanAngle = maxLean,
-            hardBrakingEvents = hardBrakingCount,
-            avgShiftRpm = avgShiftRpm.toFloat()
+            hardBrakingEvents = hardBrakingEvents,
+            avgShiftRpm = avgShiftRpm.toFloat(),
+            breakdown = breakdown
         )
     }
+}
 
-    private fun stdDev(values: List<Double>): Double {
-        if (values.size < 2) return 0.0
-        val mean = values.average()
-        val sumSquares = values.sumOf { (it - mean) * (it - mean) }
-        return sqrt(sumSquares / (values.size - 1))
+data class RiderScoreBreakdown(
+    val smoothnessScore: Float,
+    val disciplineScore: Float,
+    val corneringScore: Float,
+    val efficiencyCareScore: Float,
+    val band: String,
+    val avgShiftRpm: Float,
+    val hardBrakingEvents: Int,
+    val coldRevEvents: Int
+) {
+    fun toJson(): String = JSONObject().apply {
+        put("smoothness", smoothnessScore.toDouble())
+        put("discipline", disciplineScore.toDouble())
+        put("cornering", corneringScore.toDouble())
+        put("efficiency", efficiencyCareScore.toDouble())
+        put("band", band)
+        put("avgShiftRpm", avgShiftRpm.toDouble())
+        put("hardBrakingEvents", hardBrakingEvents)
+        put("coldRevEvents", coldRevEvents)
+    }.toString()
+
+    companion object {
+        fun fromJson(json: String?): RiderScoreBreakdown? {
+            if (json.isNullOrBlank() || json == "{}") return null
+            return try {
+                val obj = JSONObject(json)
+                if (!obj.has("smoothness")) return null
+                RiderScoreBreakdown(
+                    smoothnessScore = obj.optDouble("smoothness", 0.0).toFloat(),
+                    disciplineScore = obj.optDouble("discipline", 0.0).toFloat(),
+                    corneringScore = obj.optDouble("cornering", 0.0).toFloat(),
+                    efficiencyCareScore = obj.optDouble("efficiency", 0.0).toFloat(),
+                    band = obj.optString("band", "Balanced"),
+                    avgShiftRpm = obj.optDouble("avgShiftRpm", 0.0).toFloat(),
+                    hardBrakingEvents = obj.optInt("hardBrakingEvents", 0),
+                    coldRevEvents = obj.optInt("coldRevEvents", 0)
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 }
 
@@ -129,9 +214,12 @@ data class RiderScore(
     val band: RiderBand,
     val maxLeanAngle: Float,
     val hardBrakingEvents: Int,
-    val avgShiftRpm: Float
+    val avgShiftRpm: Float,
+    val breakdown: RiderScoreBreakdown
 )
 
-enum class RiderBand {
-    ECO, BALANCED, SPORT
+enum class RiderBand(val displayName: String) {
+    ECO("Precision"),
+    BALANCED("Balanced"),
+    SPORT("Spirited")
 }

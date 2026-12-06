@@ -25,6 +25,9 @@ interface DtcHistoryDao {
     @Query("SELECT * FROM dtc_history WHERE status = 'ACTIVE' ORDER BY detectedAtMs DESC")
     fun getActive(): Flow<List<DtcHistoryEntity>>
 
+    @Query("SELECT * FROM dtc_history WHERE status = 'ACTIVE'")
+    suspend fun getActiveOnce(): List<DtcHistoryEntity>
+
     @Query("UPDATE dtc_history SET status = 'CLEARED', clearedAtMs = :clearedAtMs WHERE status = 'ACTIVE'")
     suspend fun markAllCleared(clearedAtMs: Long)
 
