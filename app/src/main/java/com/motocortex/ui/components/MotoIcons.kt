@@ -189,4 +189,43 @@ object MotoIcons {
             }
         }.build()
     }
+
+    val ChevronRight: ImageVector by lazy {
+        ImageVector.Builder("ChevronRight", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9f, 6f)
+                lineTo(15f, 12f)
+                lineTo(9f, 18f)
+            }
+        }.build()
+    }
+
+    val ArchiveZip: ImageVector by lazy {
+        ImageVector.Builder("ArchiveZip", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4f, 7f)
+                lineTo(20f, 7f)
+                lineTo(19f, 20f)
+                lineTo(5f, 20f)
+                close()
+                moveTo(3f, 4f)
+                lineTo(21f, 4f)
+                lineTo(21f, 7f)
+                lineTo(3f, 7f)
+                close()
+                moveTo(10f, 12f)
+                lineTo(14f, 12f)
+            }
+        }.build()
+    }
 }
