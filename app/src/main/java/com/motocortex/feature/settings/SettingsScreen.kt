@@ -1,6 +1,13 @@
 package com.motocortex.feature.settings
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -95,11 +102,22 @@ fun SettingsScreen(
     val dailyPeaks by viewModel.dailyPeaks.collectAsState()
     val externalImuStatus by viewModel.externalImuStatus.collectAsState()
     val uiConfig by viewModel.uiConfig.collectAsState()
+    val latestExportResult by viewModel.latestExportResult.collectAsState()
+    val restoreSummary by viewModel.restoreSummary.collectAsState()
+    val backupBusy by viewModel.backupBusy.collectAsState()
 
     var showTpsWizard by remember { mutableStateOf(false) }
     var showRefuelDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
+
+    val zipPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importDataFromUri(context, uri)
+        }
+    }
 
     LaunchedEffect(backupStatus) {
         backupStatus?.let { msg ->
@@ -116,16 +134,16 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         CockpitPageHeader(
-            title = "Cockpit & Garage",
-            subtitle = "Bike calibration, HUD themes & local storage"
+            title = "Settings",
+            subtitle = "Visuals, calibrations, garage tools & full backups"
         )
 
-        // ── Cockpit Appearance & Overlays ─────────────────────────────
-        CockpitSectionHeader("HUD Layout & Palette")
-        Spacer(modifier = Modifier.height(8.dp))
-        CockpitCard(modifier = Modifier.fillMaxWidth()) {
-            Text(text = "Layout Mode", color = colors.subInk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(6.dp))
+        // ── 1. Visuals & HUD ──────────────────────────────────────────
+        SettingsCategorySection(
+            title = "Visuals & HUD",
+            summary = "${uiConfig.hudLayout.displayName} · ${uiConfig.hudPalette.displayName} · Glass ${uiConfig.liquidGlassMode.displayName}"
+        ) {
+            SubGroupLabel("HUD Layout")
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -140,8 +158,7 @@ fun SettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Text(text = "Color Palette", color = colors.subInk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(6.dp))
+            SubGroupLabel("Color Palette")
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -156,8 +173,7 @@ fun SettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Text(text = "Liquid Glass Effects", color = colors.subInk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(6.dp))
+            SubGroupLabel("Liquid Glass Tier")
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LiquidGlassMode.entries.forEach { glassMode ->
                     CockpitPillButton(
@@ -175,37 +191,18 @@ fun SettingsScreen(
             SettingsToggleRow("Top Shift Light LED Bar", uiConfig.shiftLightEnabled, viewModel::setShiftLightEnabled)
             SettingsToggleRow("G-Force & Max Lean Pod", uiConfig.showGForcePod, viewModel::setShowGForcePod)
             SettingsToggleRow("RIDE Mode (Simplify >30 km/h)", uiConfig.rideModeEnabled, viewModel::setRideModeEnabled)
-            SettingsToggleRow("Show Power in kW (off = HP)", uiConfig.powerUnitKw, viewModel::setPowerUnitKw)
-            SettingsToggleRow(
-                label = "Remote IMU (camellia · UDP :${externalImuStatus.port})",
-                checked = uiConfig.externalImuEnabled,
-                onCheckedChange = viewModel::setExternalImuEnabled
-            )
-            if (uiConfig.externalImuEnabled) {
-                Text(
-                    text = if (externalImuStatus.active) {
-                        "LIVE UDP STREAM · ${externalImuStatus.packetCount} pkts (<500ms fallback armed)"
-                    } else {
-                        "Listening on UDP :${externalImuStatus.port} · Using phone IMU fallback until packets arrive"
-                    },
-                    color = if (externalImuStatus.active) colors.secondary else colors.dimInk,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            SettingsToggleRow("Power Unit in kW (off = HP)", uiConfig.powerUnitKw, viewModel::setPowerUnitKw)
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // ── Bike Profile & Garage ─────────────────────────────────────
-        CockpitSectionHeader("Bike Profile & Calibration")
-        Spacer(modifier = Modifier.height(8.dp))
-
-        var profileDropdownExpanded by remember { mutableStateOf(false) }
-
-        CockpitCard(modifier = Modifier.fillMaxWidth()) {
-            Text(text = "Active Machine", color = colors.dimInk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(6.dp))
+        // ── 2. Bike Profile & Calibrations ────────────────────────────
+        SettingsCategorySection(
+            title = "Bike Profile & Calibrations",
+            summary = activeProfile?.bikeName ?: "No active bike profile"
+        ) {
+            SubGroupLabel("Active Motorcycle")
+            var profileDropdownExpanded by remember { mutableStateOf(false) }
 
             Box {
                 Surface(
@@ -222,7 +219,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = activeProfile?.bikeName ?: "No profile — tap Add New Bike",
+                            text = activeProfile?.bikeName ?: "No profile — tap + Add New Bike",
                             color = if (activeProfile != null) colors.ink else colors.dimInk,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
@@ -263,8 +260,6 @@ fun SettingsScreen(
 
             activeProfile?.let { profile ->
                 Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = colors.hairlineBorder)
-                Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     DetailChip("Tank", "${profile.fuelTankCapacityL}L")
                     DetailChip("Gears", profile.gearCount.toString())
@@ -279,109 +274,54 @@ fun SettingsScreen(
                     DetailChip("PIDs", countPids(profile.supportedPidsJson).toString())
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Button(
-            onClick = onNavigateToProfileSetup,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = colors.accent,
-                contentColor = colors.canvas
-            ),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text("+ Add New Bike Profile", fontWeight = FontWeight.ExtraBold)
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CockpitPillButton(
-                text = "Gears",
-                icon = MotoIcons.SettingsGear,
-                onClick = onNavigateToGearCalibration,
-                modifier = Modifier.weight(1f)
-            )
-            CockpitPillButton(
-                text = "Calibrate TPS",
-                icon = MotoIcons.ThrottleDial,
-                onClick = { showTpsWizard = true },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CockpitPillButton(
-                text = "Mount IMU",
-                icon = MotoIcons.ImuAxis,
-                onClick = onNavigateToCalibrateMount,
-                modifier = Modifier.weight(1f)
-            )
-            CockpitPillButton(
-                text = "Log Refuel",
-                icon = MotoIcons.FuelDrop,
-                accent = colors.secondary,
-                selected = true,
-                onClick = { showRefuelDialog = true },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CockpitPillButton(
-                text = "Service Log",
-                icon = MotoIcons.Diagnostics,
-                onClick = onNavigateToServiceLog,
-                modifier = Modifier.weight(1f)
-            )
-            CockpitPillButton(
-                text = "Perf Lab",
-                icon = MotoIcons.BoltPower,
-                onClick = onNavigateToPerformanceLab,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // ── Daily Lean & G Peaks ──────────────────────────────────────
-        CockpitSectionHeader("Daily Lean & G Peaks (${dailyPeaks.dateKey})")
-        Spacer(modifier = Modifier.height(8.dp))
-        CockpitCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = onNavigateToProfileSetup,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.canvas
+                ),
+                shape = RoundedCornerShape(12.dp)
             ) {
-                DetailChip("Max Left", "${String.format(java.util.Locale.US, "%.1f", dailyPeaks.maxLeftLeanDeg)}°")
-                DetailChip("Max Right", "${String.format(java.util.Locale.US, "%.1f", dailyPeaks.maxRightLeanDeg)}°")
-                DetailChip("Peak G", String.format(java.util.Locale.US, "%.2fg", maxOf(dailyPeaks.peakBrakingG, dailyPeaks.peakLateralG)))
-                TextButton(onClick = { viewModel.resetDailyLeanPeaks() }) {
-                    Text("Reset", color = colors.warn, fontWeight = FontWeight.Bold)
-                }
+                Text("+ Add New Bike Profile", fontWeight = FontWeight.ExtraBold)
             }
-        }
 
-        Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = colors.hairlineBorder)
+            Spacer(modifier = Modifier.height(10.dp))
+            SubGroupLabel("Sensor & Drivetrain Wizards")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CockpitPillButton(
+                    text = "Gears",
+                    icon = MotoIcons.SettingsGear,
+                    onClick = onNavigateToGearCalibration,
+                    modifier = Modifier.weight(1f)
+                )
+                CockpitPillButton(
+                    text = "TPS",
+                    icon = MotoIcons.ThrottleDial,
+                    onClick = { showTpsWizard = true },
+                    modifier = Modifier.weight(1f)
+                )
+                CockpitPillButton(
+                    text = "Mount IMU",
+                    icon = MotoIcons.ImuAxis,
+                    onClick = onNavigateToCalibrateMount,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
-        // ── Voltage Calibration ───────────────────────────────────────
-        CockpitSectionHeader("Voltage Harness Calibration")
-        Spacer(modifier = Modifier.height(8.dp))
-        CockpitCard(modifier = Modifier.fillMaxWidth()) {
+            Spacer(modifier = Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(text = "Harness Offset", color = colors.subInk, fontSize = 14.sp)
+                Text(text = "Voltage Harness Offset", color = colors.subInk, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Text(
                     text = String.format(java.util.Locale.US, "+%.1fV", voltageOffset),
                     color = colors.accent,
-                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold).tabular()
+                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold).tabular()
                 )
             }
             Slider(
@@ -395,101 +335,178 @@ fun SettingsScreen(
                     inactiveTrackColor = colors.surfaceVariant
                 )
             )
-            Text(
-                text = "Compensates for OBD-II harness voltage drop across ignition/ground lines.",
-                color = colors.dimInk,
-                fontSize = 11.sp
+
+            HorizontalDivider(color = colors.hairlineBorder)
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsToggleRow(
+                label = "Remote IMU (camellia · UDP :${externalImuStatus.port})",
+                checked = uiConfig.externalImuEnabled,
+                onCheckedChange = viewModel::setExternalImuEnabled
+            )
+            if (uiConfig.externalImuEnabled) {
+                Text(
+                    text = if (externalImuStatus.active) {
+                        "LIVE UDP STREAM · ${externalImuStatus.packetCount} pkts (<500ms fallback armed)"
+                    } else {
+                        "Listening on UDP :${externalImuStatus.port} · Phone IMU active until packets arrive"
+                    },
+                    color = if (externalImuStatus.active) colors.secondary else colors.dimInk,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = colors.hairlineBorder)
+            Spacer(modifier = Modifier.height(8.dp))
+            SubGroupLabel("Daily Peaks (${dailyPeaks.dateKey})")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DetailChip("Max L", "${String.format(java.util.Locale.US, "%.1f", dailyPeaks.maxLeftLeanDeg)}°")
+                DetailChip("Max R", "${String.format(java.util.Locale.US, "%.1f", dailyPeaks.maxRightLeanDeg)}°")
+                DetailChip("Peak G", String.format(java.util.Locale.US, "%.2fg", maxOf(dailyPeaks.peakBrakingG, dailyPeaks.peakLateralG)))
+                TextButton(onClick = { viewModel.resetDailyLeanPeaks() }) {
+                    Text("Reset", color = colors.warn, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // ── 3. Garage, Logs & Telemetry ───────────────────────────────
+        SettingsCategorySection(
+            title = "Garage & Performance",
+            summary = "Refuels, service intervals & chrono tests"
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CockpitPillButton(
+                    text = "Log Refuel",
+                    icon = MotoIcons.FuelDrop,
+                    accent = colors.secondary,
+                    selected = true,
+                    onClick = { showRefuelDialog = true },
+                    modifier = Modifier.weight(1f)
+                )
+                CockpitPillButton(
+                    text = "Service Log",
+                    icon = MotoIcons.Diagnostics,
+                    onClick = onNavigateToServiceLog,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            CockpitPillButton(
+                text = "Performance Lab",
+                icon = MotoIcons.BoltPower,
+                onClick = onNavigateToPerformanceLab,
+                modifier = Modifier.fillMaxWidth()
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // ── Data Backup ───────────────────────────────────────────────
-        CockpitSectionHeader("Offline Data Backup")
-        Spacer(modifier = Modifier.height(8.dp))
-        CockpitCard(modifier = Modifier.fillMaxWidth()) {
+        // ── 4. Backup & System ────────────────────────────────────────
+        SettingsCategorySection(
+            title = "Backup & System",
+            summary = "Full .zip archive export, file-picker restore & info"
+        ) {
             Text(
-                text = "Export Room SQLite database & calibrations to Downloads, or restore a previous backup.",
+                text = "Bundles all bike profiles, gear & TPS calibrations, Mount IMU, HUD visuals, trips, fuel logs, service logs, and performance runs into a single .zip in Downloads.",
                 color = colors.subInk,
                 fontSize = 12.sp,
                 lineHeight = 17.sp
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            var showImportDialog by remember { mutableStateOf(false) }
-
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CockpitPillButton(
-                    text = "Export Backup",
-                    onClick = { viewModel.exportData(context) },
+                    text = if (backupBusy) "Working…" else "Export ZIP",
+                    onClick = { if (!backupBusy) viewModel.exportData(context) },
                     modifier = Modifier.weight(1f)
                 )
                 CockpitPillButton(
-                    text = "Import Backup",
+                    text = "Import ZIP",
                     accent = colors.warn,
-                    onClick = { showImportDialog = true },
+                    onClick = {
+                        if (!backupBusy) {
+                            zipPickerLauncher.launch(
+                                arrayOf(
+                                    "application/zip",
+                                    "application/x-zip-compressed",
+                                    "application/octet-stream",
+                                    "*/*"
+                                )
+                            )
+                        }
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            if (showImportDialog) {
-                var folderName by remember { mutableStateOf("") }
-                AlertDialog(
-                    onDismissRequest = { showImportDialog = false },
-                    containerColor = colors.surface,
-                    title = { Text("Import Data", color = colors.ink) },
-                    text = {
-                        Column {
-                            Text(
-                                "Enter the backup folder name in Downloads (e.g. MotoCortex_Backup_...). This overwrites current data.",
-                                color = colors.subInk,
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = folderName,
-                                onValueChange = { folderName = it },
-                                label = { Text("Folder Name", color = colors.dimInk) },
-                                singleLine = true,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = colors.ink,
-                                    unfocusedTextColor = colors.ink
-                                )
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(
-                                onClick = {
-                                    viewModel.importData(context, folderName)
-                                    showImportDialog = false
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Confirm Import")
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showImportDialog = false }) {
-                            Text("Cancel", color = colors.dimInk)
-                        }
+            latestExportResult?.let { exported ->
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${exported.displayLocation} (${exported.entryCount} files)",
+                        color = colors.secondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { viewModel.shareLatestBackup(context) }) {
+                        Text("Share ZIP", color = colors.accent, fontWeight = FontWeight.Bold)
                     }
-                )
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // ── About ─────────────────────────────────────────────────────
-        CockpitSectionHeader("System Info")
-        Spacer(modifier = Modifier.height(8.dp))
-        CockpitCard(modifier = Modifier.fillMaxWidth()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = colors.hairlineBorder)
+            Spacer(modifier = Modifier.height(8.dp))
             AboutRow("App", "MotoCortex v2")
-            AboutRow("Schema", "Room v2 (Offline SQLite)")
-            AboutRow("License", "Apache 2.0")
+            AboutRow("Storage", "Room v2 + Full ZIP Archive")
             AboutRow("Min / Target SDK", "26 / 35")
         }
 
         Spacer(modifier = Modifier.height(104.dp))
+    }
+
+    restoreSummary?.let { summary ->
+        AlertDialog(
+            onDismissRequest = { viewModel.finishRestoreAndRelaunch(context) },
+            containerColor = colors.surface,
+            title = {
+                Text("Backup Restored", color = colors.secondary, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    text = "Loaded ${summary.profileCount} bike profile(s), ${summary.tripCount} trip(s), " +
+                        "${summary.serviceCount} service log(s), ${summary.perfRunCount} perf run(s), " +
+                        "and ${summary.prefFilesRestored.size} calibration/UI preference file(s).\n\n" +
+                        "MotoCortex will relaunch cleanly to apply the restored database.",
+                    color = colors.subInk,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.finishRestoreAndRelaunch(context) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.canvas
+                    )
+                ) {
+                    Text("Relaunch Now", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 
     if (showTpsWizard) {
@@ -518,6 +535,64 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+@Composable
+private fun SettingsCategorySection(
+    title: String,
+    summary: String,
+    initiallyExpanded: Boolean = true,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    val colors = LocalCockpitColors.current
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+
+    CockpitCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(bottom = if (expanded) 10.dp else 0.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                CockpitSectionHeader(title = title)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = summary,
+                    color = colors.dimInk,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = if (expanded) "HIDE" else "SHOW",
+                color = colors.accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(), content = content)
+        }
+    }
+}
+
+@Composable
+private fun SubGroupLabel(label: String) {
+    val colors = LocalCockpitColors.current
+    Text(
+        text = label,
+        color = colors.subInk,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(bottom = 6.dp)
+    )
 }
 
 @Composable

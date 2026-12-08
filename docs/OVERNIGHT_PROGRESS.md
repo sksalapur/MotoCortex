@@ -172,3 +172,22 @@ All 4 phases of the MotoCortex v2 overhaul are implemented, unit-tested (38/38 p
   - [x] Android Lint (`./gradlew lintDebug`): **0 errors**, 41 warnings.
   - [x] Debug & R8 Release Builds (`./gradlew assembleDebug assembleRelease`): `BUILD SUCCESSFUL` (`app-debug.apk` **17,346,145 bytes**, `app-release-unsigned.apk` **3,476,369 bytes**).
   - [ ] Live On-Device Verification: Deferred — `adb devices -l` showed no attached device/emulator during this verification pass (`./scripts/adb_verify.sh` / APK install ready to run once `CPH2723` is reconnected).
+
+---
+
+## Full-State Backup, Categorized Settings, GPS Trace Fix & Camellia Migration (`revamp/v2-autonomous`)
+
+- [x] **Root-Caused & Fixed Missing GPS Route Coordinates (`TripDao.kt`, `TripManager.kt`):**
+  - [x] Identified exact failure in OnePlus ride data (`ddd68fce...`, 1.72 km, `startLocationName`/`endLocationName` populated but `0` rows left in `telemetry_samples`): `TripDao.insert()` previously used `OnConflictStrategy.REPLACE` (`DELETE` + `INSERT`), which fired `ON DELETE CASCADE` on `telemetry_samples` when `stopTrip()` saved the finalized trip summary.
+  - [x] Replaced `@Insert(onConflict = OnConflictStrategy.REPLACE)` on `TripDao.insert()` with `@Upsert` + added `@Update`; synchronized `initialTripInsertJob.join()` before sample writes, started `TripRecordingService` prior to tracking, added cached `lastLocation` seed + native hardware `LocationManager.GPS_PROVIDER` fallback alongside `FusedLocationProviderClient` (`PRIORITY_HIGH_ACCURACY`, `setWaitForAccurateLocation(false)`), and added non-blocking `POST_NOTIFICATIONS` request on Android 13+ in `BluetoothPermissionGate`.
+  - [x] Verified regression protection via `TripDaoCascadeRetentionTest`.
+- [x] **Full-State `.zip` Backup & System File Picker Restore (`DataBackupManager.kt`, `SettingsViewModel.kt`, `file_paths.xml`):**
+  - [x] Replaced 3-file folder export with single-archive `MotoCortex_Backup_yyyyMMdd_HHmmss.zip` saved via `MediaStore.Downloads` (API 29+) / `Downloads` + optional `Share ZIP` (`FileProvider`), checkpointing WAL via `PRAGMA wal_checkpoint(TRUNCATE)` and bundling `databases/motocortex.db` (all profiles, TPS bounds, gear ratios, VE/odo/harness offset, trips, GPS samples, fuel logs, DTC history, performance runs, service logs) + `shared_prefs/*.xml` (`cockpit_prefs.xml` & `sensor_calibration.xml` Mount IMU/Daily Peaks) + `backup_manifest.json`.
+  - [x] Replaced folder text prompt with `ActivityResultContracts.OpenDocument()` `.zip` picker + Zip-Slip path guard + SQLite header/table verification + synchronous `XmlPullParser` SharedPreferences restoration + `reload()`/`reloadFromPrefs()` + clean app relaunch dialog (`relaunchApp`).
+  - [x] Added `DataBackupManagerTest` unit suite covering full `.zip` packaging, XML scalar/set parsing, and Zip-Slip blocking.
+- [x] **Minimal Categorized Settings (`SettingsScreen.kt`):**
+  - [x] Organized all controls into 4 collapsible minimal headings: **Visuals & HUD**, **Bike Profile & Calibrations**, **Garage & Performance**, and **Backup & System**.
+- [x] **OnePlus -> Redmi `camellia` Migration & Build Verification:**
+  - [x] Verified post-final edit `./gradlew testDebugUnitTest --rerun-tasks lintDebug assembleDebug assembleRelease`: **79/79 unit tests across 19 suites passing** (`0` failures, `0` errors, `0` skipped), **0 Lint errors** (43 warnings), `app-debug.apk` (**17,378,953 bytes**), R8 `app-release-unsigned.apk` (**3,493,089 bytes**).
+  - [x] Installed updated `app-debug.apk` onto `camellia` (`10.198.47.242:36905`, Android 13 / SDK 33), migrated checkpointed `motocortex.db` (`TVS Ronin 225` profile, gear ratios, 17,313.7 km odo, 1 trip, 3 service records, 1 fuel log) + `cockpit_prefs.xml` + `sensor_calibration.xml` (Mount IMU offsets/axes) into `camellia`'s app sandbox, and copied `MotoCortex_Backup_OnePlus_Transfer.zip` (`23,200` bytes) to `/sdcard/Download/`.
+  - [ ] Live on-screen `camellia` visual screenshots & unlocked `gfxinfo`: blocked by device lockscreen (`mDreamingLockscreen=true`) during ADB capture; ready once unlocked.

@@ -190,6 +190,25 @@ class SensorFusionManager @Inject constructor(
         _dailyPeaks.value = dailyLeanTracker.reset()
     }
 
+    /** Reloads mount IMU calibration vectors/offsets and daily lean peaks after backup restore. */
+    fun reloadFromPrefs() {
+        rollOffsetDeg = prefs.getFloat(KEY_ROLL_OFFSET, 0f)
+        pitchOffsetDeg = prefs.getFloat(KEY_PITCH_OFFSET, 0f)
+        calUpAxis = floatArrayOf(
+            prefs.getFloat(KEY_UP_X, 0f),
+            prefs.getFloat(KEY_UP_Y, 1f),
+            prefs.getFloat(KEY_UP_Z, 0f)
+        ).let { normalizeOrDefault(it, floatArrayOf(0f, 1f, 0f)) }
+        calForwardAxis = floatArrayOf(
+            prefs.getFloat(KEY_FWD_X, 0f),
+            prefs.getFloat(KEY_FWD_Y, 0f),
+            prefs.getFloat(KEY_FWD_Z, -1f)
+        ).let { normalizeOrDefault(it, floatArrayOf(0f, 0f, -1f)) }
+        calRightAxis = computeRightAxis(calForwardAxis, calUpAxis)
+        _isCalibrated.value = prefs.getBoolean(KEY_IS_CALIBRATED, false)
+        _dailyPeaks.value = dailyLeanTracker.snapshot()
+    }
+
     private var demoPulseJob: Job? = null
 
     /**

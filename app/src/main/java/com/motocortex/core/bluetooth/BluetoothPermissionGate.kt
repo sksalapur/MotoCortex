@@ -57,7 +57,7 @@ fun BluetoothPermissionGate(
 ) {
     val context = LocalContext.current
 
-    val requiredPermissions = remember {
+    val corePermissions = remember {
         buildList {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 add(Manifest.permission.BLUETOOTH_CONNECT)
@@ -71,9 +71,17 @@ fun BluetoothPermissionGate(
         }.toTypedArray()
     }
 
+    val requestPermissions = remember(corePermissions) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            corePermissions + Manifest.permission.POST_NOTIFICATIONS
+        } else {
+            corePermissions
+        }
+    }
+
     var allGranted by remember {
         mutableStateOf(
-            requiredPermissions.all {
+            corePermissions.all {
                 ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
             }
         )
@@ -81,15 +89,17 @@ fun BluetoothPermissionGate(
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        allGranted = results.values.all { it }
+    ) { _ ->
+        allGranted = corePermissions.all {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
     }
 
     if (allGranted) {
         content()
     } else {
         PermissionRationaleScreen(
-            onGrantClick = { permissionLauncher.launch(requiredPermissions) }
+            onGrantClick = { permissionLauncher.launch(requestPermissions) }
         )
     }
 }

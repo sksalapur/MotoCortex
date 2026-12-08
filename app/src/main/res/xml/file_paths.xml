@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Exposes app's cache directory for exported GPX/CSV files -->
+    <!-- Exposes app's cache directory for exported GPX/CSV files and backup ZIP shares -->
     <cache-path name="exported_trips" path="exports/" />
+    <cache-path name="exported_backups" path="backups/" />
 </paths>

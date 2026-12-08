@@ -107,6 +107,11 @@ class CockpitPreferences @Inject constructor(
         _config.value = _config.value.copy(liquidGlassMode = mode)
     }
 
+    /** Reloads config from disk after a backup restore commits new SharedPreferences values. */
+    fun reload() {
+        _config.value = loadConfig()
+    }
+
     /**
      * Applies debug intent extra (`debug_hud_theme`) cleanly without overwriting disk defaults.
      * Supports single layout IDs ("neo", "apex", "fighter", "track"), palette IDs ("daylight",

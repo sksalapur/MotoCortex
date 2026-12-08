@@ -1,11 +1,13 @@
 package com.motocortex.feature.settings
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.motocortex.core.bluetooth.ConnectionState
 import com.motocortex.core.bluetooth.Elm327Service
 import com.motocortex.core.model.TelemetryState
+import com.motocortex.data.local.MotoCortexDatabase
 import com.motocortex.data.local.entity.BikeProfileEntity
 import com.motocortex.data.preferences.CockpitPreferences
 import com.motocortex.data.preferences.CockpitUiConfig
@@ -32,7 +34,8 @@ class SettingsViewModel @Inject constructor(
     private val fuelRepository: FuelRepository,
     private val elm327Service: Elm327Service,
     private val sensorFusionManager: SensorFusionManager,
-    private val cockpitPreferences: CockpitPreferences
+    private val cockpitPreferences: CockpitPreferences,
+    private val database: MotoCortexDatabase
 ) : ViewModel() {
 
     val activeProfile: StateFlow<BikeProfileEntity?> =
@@ -54,6 +57,15 @@ class SettingsViewModel @Inject constructor(
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val backupStatus: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private val _latestExportResult = MutableStateFlow<BackupExportResult?>(null)
+    val latestExportResult: StateFlow<BackupExportResult?> = _latestExportResult.asStateFlow()
+
+    private val _restoreSummary = MutableStateFlow<BackupImportSummary?>(null)
+    val restoreSummary: StateFlow<BackupImportSummary?> = _restoreSummary.asStateFlow()
+
+    private val _backupBusy = MutableStateFlow(false)
+    val backupBusy: StateFlow<Boolean> = _backupBusy.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -147,17 +159,61 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun exportData(context: Context) {
+        if (_backupBusy.value) return
         viewModelScope.launch {
-            val result = DataBackupManager.exportDatabase(context)
-            _statusMessage.value = result.getOrNull() ?: result.exceptionOrNull()?.message
+            _backupBusy.value = true
+            try {
+                val result = DataBackupManager.exportFullBackupZip(context, database)
+                result.onSuccess { exported ->
+                    _latestExportResult.value = exported
+                    _statusMessage.value = "Saved full ZIP backup: ${exported.displayLocation}"
+                }.onFailure { err ->
+                    _statusMessage.value = err.message ?: "Export failed"
+                }
+            } finally {
+                _backupBusy.value = false
+            }
         }
     }
 
-    fun importData(context: Context, folderName: String) {
-        viewModelScope.launch {
-            val result = DataBackupManager.importDatabase(context, folderName)
-            _statusMessage.value = result.getOrNull() ?: result.exceptionOrNull()?.message
+    fun shareLatestBackup(context: Context) {
+        val latest = _latestExportResult.value ?: return
+        if (!latest.cacheZipFile.exists()) {
+            _statusMessage.value = "Export a ZIP backup first"
+            return
         }
+        val intent = DataBackupManager.buildShareZipIntent(context, latest.cacheZipFile)
+        context.startActivity(android.content.Intent.createChooser(intent, "Share MotoCortex Backup"))
+    }
+
+    fun importDataFromUri(context: Context, uri: Uri) {
+        if (_backupBusy.value) return
+        viewModelScope.launch {
+            _backupBusy.value = true
+            try {
+                val result = DataBackupManager.importFullBackupFromUri(
+                    context = context,
+                    uri = uri,
+                    database = database,
+                    onPrefsRestored = {
+                        cockpitPreferences.reload()
+                        sensorFusionManager.reloadFromPrefs()
+                    }
+                )
+                result.onSuccess { summary ->
+                    _restoreSummary.value = summary
+                }.onFailure { err ->
+                    _statusMessage.value = err.message ?: "Import failed"
+                }
+            } finally {
+                _backupBusy.value = false
+            }
+        }
+    }
+
+    fun finishRestoreAndRelaunch(context: Context) {
+        _restoreSummary.value = null
+        DataBackupManager.relaunchApp(context)
     }
 
     fun dismissBackupStatus() {

@@ -1,10 +1,16 @@
 package com.motocortex.domain.trip
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
 import android.os.Looper
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -78,10 +84,14 @@ class TripManager @Inject constructor(
     val autoStopPrompt: SharedFlow<AutoStopPrompt> = _autoStopPrompt.asSharedFlow()
 
     private var recordingJob: Job? = null
+    private var initialTripInsertJob: Job? = null
     private var autoStopJob: Job? = null
     private var idleResetJob: Job? = null
     private var locationCallback: LocationCallback? = null
     private var fusedLocationClient: FusedLocationProviderClient? = null
+    private var locationManager: LocationManager? = null
+    private var nativeLocationListener: LocationListener? = null
+    private var lastGpsFixMs: Long = 0L
 
     @Volatile
     private var isStopping = false
@@ -124,6 +134,7 @@ class TripManager @Inject constructor(
         lastLat = null
         lastLon = null
         lastLocation = null
+        lastGpsFixMs = 0L
         maxLeanAngle = 0f
         peakPowerKw = 0f
         peakTorqueNm = 0f
@@ -132,7 +143,7 @@ class TripManager @Inject constructor(
 
         derivedMetricsEngine.resetForNewTrip()
 
-        scope.launch {
+        initialTripInsertJob = scope.launch {
             val profileId = bikeProfileDao.getActiveOnce()?.profileId ?: "default"
             activeBikeProfileId = profileId
             tripDao.insert(
@@ -150,11 +161,11 @@ class TripManager @Inject constructor(
             )
         }
 
+        TripRecordingService.start(context)
         startGpsTracking()
         sensorFusionManager.startListening()
         startSampling(tripId)
         startAutoStopDetection()
-        TripRecordingService.start(context)
 
         _tripState.value = TripState.Recording(
             tripId = tripId,
@@ -209,7 +220,8 @@ class TripManager @Inject constructor(
                 val startName = locationResolver.resolvePlaceName(firstGps?.latitude, firstGps?.longitude)
                 val endName = locationResolver.resolvePlaceName(lastGps?.latitude, lastGps?.longitude)
 
-                val existing = tripDao.getById(tripId) ?: TripSummaryEntity(
+                val existing = tripDao.getById(tripId)
+                val finalizedSummary = (existing ?: TripSummaryEntity(
                     tripId = tripId,
                     bikeProfileId = activeBikeProfileId,
                     startTimestamp = tripStartTime,
@@ -219,27 +231,29 @@ class TripManager @Inject constructor(
                     maxSpeedKmh = maxSpeedKmh,
                     totalFuelConsumedL = totalFuelL,
                     averageMileageKmL = avgMileage
+                )).copy(
+                    endTimestamp = endTime,
+                    totalDistanceKm = totalDistanceKm,
+                    averageSpeedKmh = avgSpeed,
+                    maxSpeedKmh = maxSpeedKmh,
+                    totalFuelConsumedL = totalFuelL,
+                    averageMileageKmL = avgMileage,
+                    maxLeanAngleDeg = max(maxLeanAngle, riderScore.maxLeanAngle),
+                    peakPowerKw = peakPowerKw,
+                    peakTorqueNm = peakTorqueNm,
+                    maxBrakingG = maxBrakingG,
+                    maxLateralG = maxLateralG,
+                    startLocationName = startName ?: existing?.startLocationName,
+                    endLocationName = endName ?: existing?.endLocationName,
+                    riderAggressionScore = riderScore.score,
+                    riderScoreBreakdownJson = riderScore.breakdown.toJson()
                 )
-
-                tripDao.insert(
-                    existing.copy(
-                        endTimestamp = endTime,
-                        totalDistanceKm = totalDistanceKm,
-                        averageSpeedKmh = avgSpeed,
-                        maxSpeedKmh = maxSpeedKmh,
-                        totalFuelConsumedL = totalFuelL,
-                        averageMileageKmL = avgMileage,
-                        maxLeanAngleDeg = max(maxLeanAngle, riderScore.maxLeanAngle),
-                        peakPowerKw = peakPowerKw,
-                        peakTorqueNm = peakTorqueNm,
-                        maxBrakingG = maxBrakingG,
-                        maxLateralG = maxLateralG,
-                        startLocationName = startName ?: existing.startLocationName,
-                        endLocationName = endName ?: existing.endLocationName,
-                        riderAggressionScore = riderScore.score,
-                        riderScoreBreakdownJson = riderScore.breakdown.toJson()
-                    )
-                )
+                if (existing != null) {
+                    tripDao.update(finalizedSummary)
+                } else {
+                    tripDao.insert(finalizedSummary)
+                }
+                val gpsCount = samples.count { it.latitude != null && it.longitude != null }
 
                 // Sync burned fuel & odometer back onto active profile
                 if (profile != null) {
@@ -257,7 +271,8 @@ class TripManager @Inject constructor(
                     TAG,
                     "Trip ended: $tripId — ${String.format(Locale.US, "%.1f", totalDistanceKm)} km, " +
                         "${String.format(Locale.US, "%.1f", avgSpeed)} km/h avg, " +
-                        "${String.format(Locale.US, "%.2f", totalFuelL)} L fuel"
+                        "${String.format(Locale.US, "%.2f", totalFuelL)} L fuel " +
+                        "(${samples.size} samples, $gpsCount GPS points)"
                 )
 
                 _tripState.value = TripState.Ended(tripId)
@@ -284,42 +299,116 @@ class TripManager @Inject constructor(
 
     @SuppressLint("MissingPermission")
     private fun startGpsTracking() {
-        try {
-            fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
+        val hasFine = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) {
+            Log.w(TAG, "Location permission missing; skipping GPS tracking")
+            return
+        }
 
-            val locationRequest = LocationRequest.Builder(
-                Priority.PRIORITY_HIGH_ACCURACY, 1000L
-            ).setMinUpdateIntervalMillis(1000L).build()
-
-            locationCallback = object : LocationCallback() {
-                override fun onLocationResult(result: LocationResult) {
-                    result.lastLocation?.let { location ->
-                        val prevLat = lastLat
-                        val prevLon = lastLon
-
-                        if (prevLat != null && prevLon != null) {
-                            val distKm = haversineKm(prevLat, prevLon, location.latitude, location.longitude)
-                            if (elm327Service.telemetryState.value.speedKmh == null && distKm > 0.002) {
-                                totalDistanceKm += distKm
+        // Seed immediate recent fix before continuous callbacks warm up
+        val mgr = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        locationManager = mgr
+        if (mgr != null) {
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).forEach { provider ->
+                try {
+                    if (mgr.isProviderEnabled(provider)) {
+                        mgr.getLastKnownLocation(provider)?.let { cached ->
+                            if (System.currentTimeMillis() - cached.time <= 120_000L) {
+                                handleIncomingLocation(cached, isSeed = true)
                             }
                         }
-
-                        lastLat = location.latitude
-                        lastLon = location.longitude
-                        lastLocation = location
                     }
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        try {
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            fusedLocationClient = client
+
+            client.lastLocation.addOnSuccessListener { cached ->
+                if (cached != null && System.currentTimeMillis() - cached.time <= 120_000L) {
+                    handleIncomingLocation(cached, isSeed = true)
                 }
             }
 
-            fusedLocationClient?.requestLocationUpdates(
-                locationRequest,
-                locationCallback!!,
-                Looper.getMainLooper()
+            val locationRequest = LocationRequest.Builder(
+                Priority.PRIORITY_HIGH_ACCURACY, 1000L
             )
-            Log.d(TAG, "GPS tracking started")
+                .setMinUpdateIntervalMillis(1000L)
+                .setMinUpdateDistanceMeters(0f)
+                .setWaitForAccurateLocation(false)
+                .build()
+
+            val callback = object : LocationCallback() {
+                override fun onLocationResult(result: LocationResult) {
+                    result.lastLocation?.let { handleIncomingLocation(it, isSeed = false) }
+                }
+            }
+            locationCallback = callback
+            client.requestLocationUpdates(locationRequest, callback, Looper.getMainLooper())
+            Log.d(TAG, "Fused GPS tracking started")
         } catch (e: Exception) {
-            Log.w(TAG, "GPS tracking failed: ${e.message}")
+            Log.w(TAG, "Fused GPS tracking failed: ${e.message}")
         }
+
+        // Hardware GNSS LocationManager fallback guarantees fixes even if Play Services stalls
+        if (mgr != null && hasFine) {
+            try {
+                if (mgr.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                    val listener = object : LocationListener {
+                        override fun onLocationChanged(location: Location) {
+                            handleIncomingLocation(location, isSeed = false)
+                        }
+
+                        @Deprecated("Deprecated in Android API 29")
+                        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {
+                        }
+                    }
+                    nativeLocationListener = listener
+                    mgr.requestLocationUpdates(
+                        LocationManager.GPS_PROVIDER,
+                        1000L,
+                        0f,
+                        listener,
+                        Looper.getMainLooper()
+                    )
+                    Log.d(TAG, "Native GNSS LocationManager listener started")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Native GNSS listener failed: ${e.message}")
+            }
+        }
+    }
+
+    @Synchronized
+    private fun handleIncomingLocation(location: Location, isSeed: Boolean) {
+        if (location.latitude == 0.0 && location.longitude == 0.0) return
+        val nowMs = System.currentTimeMillis()
+        if (isSeed && lastLat != null) return
+        if (lastGpsFixMs > 0L && nowMs - lastGpsFixMs < 15_000L && location.hasAccuracy() && location.accuracy > 150f) {
+            return
+        }
+
+        val prevLat = lastLat
+        val prevLon = lastLon
+        if (!isSeed && prevLat != null && prevLon != null) {
+            val distKm = haversineKm(prevLat, prevLon, location.latitude, location.longitude)
+            if (elm327Service.telemetryState.value.speedKmh == null && distKm > 0.002) {
+                totalDistanceKm += distKm
+            }
+        }
+
+        lastLat = location.latitude
+        lastLon = location.longitude
+        lastLocation = location
+        lastGpsFixMs = nowMs
     }
 
     private fun stopGpsTracking() {
@@ -328,11 +417,20 @@ class TripManager @Inject constructor(
         }
         locationCallback = null
         fusedLocationClient = null
+        nativeLocationListener?.let { listener ->
+            try {
+                locationManager?.removeUpdates(listener)
+            } catch (_: Exception) {
+            }
+        }
+        nativeLocationListener = null
+        locationManager = null
     }
 
     private fun startSampling(tripId: String) {
         recordingJob?.cancel()
         recordingJob = scope.launch {
+            initialTripInsertJob?.join()
             val sampleBuffer = mutableListOf<TelemetrySampleEntity>()
             var lastSampleTimeMs = System.currentTimeMillis()
 
