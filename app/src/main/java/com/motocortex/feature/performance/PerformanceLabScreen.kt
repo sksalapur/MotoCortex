@@ -32,6 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,8 +47,13 @@ import com.motocortex.domain.performance.PerformancePhase
 import com.motocortex.domain.performance.PerformanceRunType
 import com.motocortex.ui.components.CockpitCard
 import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.theme.LiquidGlassMode
 import com.motocortex.ui.theme.LiquidGlassSurface
 import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.LocalLiquidGlassEnv
+import com.motocortex.ui.theme.backdrop.backdrops.layerBackdrop
+import com.motocortex.ui.theme.backdrop.backdrops.rememberLayerBackdrop
+import com.motocortex.ui.theme.isGlassSupported
 import com.motocortex.ui.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -140,17 +148,56 @@ fun PerformanceLabScreen(
 
         // Live Chrono Stage Card
         item {
-            LiquidGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 18.dp,
-                borderColor = if (phase is PerformancePhase.Running || phase is PerformancePhase.ReadyToBrake) {
-                    colors.accent
-                } else {
-                    colors.hairlineBorder
-                },
-                backdropBlur = true,
-                contentPadding = PaddingValues(16.dp)
+            val glassEnv = LocalLiquidGlassEnv.current
+            val useHeroBackdrop = glassEnv.effectiveMode != LiquidGlassMode.OFF && isGlassSupported()
+            val heroDraw: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit =
+                remember(colors.canvas) {
+                    {
+                        drawRect(colors.canvas)
+                        drawContent()
+                    }
+                }
+            val heroBackdrop = rememberLayerBackdrop(onDraw = heroDraw)
+            val chronoAccent = if (phase is PerformancePhase.Running || phase is PerformancePhase.ReadyToBrake) {
+                colors.accent
+            } else {
+                colors.secondary
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
             ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .then(if (useHeroBackdrop) Modifier.layerBackdrop(heroBackdrop) else Modifier)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    chronoAccent.copy(alpha = if (colors.isDaylight) 0.24f else 0.28f),
+                                    colors.surface.copy(alpha = 0.90f),
+                                    colors.canvas
+                                ),
+                                center = Offset(120f, 40f),
+                                radius = 720f
+                            )
+                        )
+                )
+
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 18.dp,
+                    borderColor = if (phase is PerformancePhase.Running || phase is PerformancePhase.ReadyToBrake) {
+                        colors.accent
+                    } else {
+                        colors.hairlineBorder
+                    },
+                    backdropBlur = true,
+                    backdrop = if (useHeroBackdrop) heroBackdrop else null,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -320,6 +367,7 @@ fun PerformanceLabScreen(
                         }
                     }
                 }
+            }
             }
         }
 

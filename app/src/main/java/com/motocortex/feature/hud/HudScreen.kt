@@ -43,6 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -64,7 +68,9 @@ import com.motocortex.ui.components.MotoIcons
 import com.motocortex.ui.theme.HudLayout
 import com.motocortex.ui.theme.HudPalette
 import com.motocortex.ui.theme.LiquidGlassMode
+import com.motocortex.ui.theme.LocalBottomDockClearance
 import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.LocalLiquidGlassEnv
 import com.motocortex.ui.theme.liquidGlass
 import com.motocortex.ui.theme.tabular
 
@@ -113,14 +119,47 @@ fun HudScreen(
         }
     }
 
+    val bottomDockClearance = LocalBottomDockClearance.current
+    val glassEnv = LocalLiquidGlassEnv.current
+    val showAmbientHalo = glassEnv.effectiveMode != LiquidGlassMode.OFF
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas)
+            .then(
+                if (showAmbientHalo) {
+                    Modifier.drawBehind {
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    colors.accent.copy(alpha = if (colors.isDaylight) 0.08f else 0.09f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.5f, size.height * 0.94f),
+                                radius = size.maxDimension * 0.65f
+                            )
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    colors.secondary.copy(alpha = if (colors.isDaylight) 0.05f else 0.05f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.18f, size.height * 0.12f),
+                                radius = size.maxDimension * 0.55f
+                            )
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(bottom = bottomDockClearance)
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
             // Universal top-edge progressive Shift Light overlay across all HUD themes

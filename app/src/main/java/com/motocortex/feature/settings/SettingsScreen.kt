@@ -489,7 +489,7 @@ fun SettingsScreen(
             AboutRow("Min / Target SDK", "26 / 35")
         }
 
-        Spacer(modifier = Modifier.height(80.dp))
+        Spacer(modifier = Modifier.height(104.dp))
     }
 
     if (showTpsWizard) {

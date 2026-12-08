@@ -151,3 +151,24 @@ All 4 phases of the MotoCortex v2 overhaul are implemented, unit-tested (38/38 p
 3. **High-Speed Performance Lab:** Arm `0–60 km/h` from standstill in an empty stretch and verify slow PIDs pause while `010D`+`010C` speed capture runs.
 4. **Android Auto / Widget:** Connect to Android Auto DHU or head unit (`IOT` category) to test `PaneTemplate`/`GridTemplate` & `Start/Stop Trip`, and pin the MotoCortex Glance widget to your home/split screen.
 5. **`camellia` UDP IMU Test:** Toggle **Remote IMU (`camellia` · UDP :49155)** in Settings and send sample UDP datagrams per `docs/CAMELLIA_IMU_PROTOCOL.md`; confirm fallback back to phone sensors occurs cleanly after 500 ms if stopped.
+
+---
+
+## BitChord / Kyant0 Liquid Glass Architecture Upgrade (`revamp/v2-autonomous`)
+
+- [x] **Ported Backdrop Optical Engine (`com.motocortex.ui.theme.backdrop.*`):**
+  - [x] Vendored `Kyant0/backdrop` v2.0.0 (`LayerBackdrop`, `LayerBackdropModifier`, `SnapshotBackdrop`, `DrawBackdropModifier`, `BackdropEffectScope`, `blur()`, `colorControls()`, 7-tap spectral chromatic dispersion `lens()`, `Highlight`/`HighlightModifier`/`HighlightStyle`, `Shadow`, `InnerShadow`, `RuntimeShaderCache`, `Shaders.kt`) with BitChord mobile resolution scaling (`0.33f` FULL / `0.25f` LITE) and single-pass `exportedBackdrop` reuse.
+  - [x] Added `@RequiresApi(Build.VERSION_CODES.TIRAMISU)` safety on `RuntimeShaderCache.obtainRuntimeShader` so Android Lint enforces API 33 runtime shader guards cleanly across Compose callers.
+- [x] **Liquid Glass Tiers & Selection Pill Physics (`LiquidGlass.kt`, `GlassSelectionPill.kt`):**
+  - [x] Split true sampled backdrop refraction (`Modifier.liquidGlassBackdrop`) from capture-free specular bevel rims (`Modifier.liquidGlass`), preventing recursive parent-layer captures while keeping interior telemetry digits sharp.
+  - [x] Ported `GlassPillMotion`, `PillSquashModel`, `pillPlacement`, `FlatSelectionPill`, and `GlassSelectionPill` (refracting `page` + `barGlass` + `tabRow` during lift/travel/horizontal drag across tabs).
+  - [x] Added `isGlassSupported(sdkInt)` (API 31+ `RenderEffect`) and `isLensSupported(sdkInt)` (API 33+ AGSL `lens()`), expanding `LiquidGlassFallbackTest`.
+- [x] **Real Scene Capture Integration:**
+  - [x] `MotoCortexNavHost.kt`: Removed opaque bottom scrim and `Scaffold` bottom shrink; wrapped full-screen edge-to-edge `NavHost` content in `Modifier.layerBackdrop(appBackdrop)` with opaque `colors.canvas` floor, wired `LocalAppBackdrop` + `LocalBottomDockClearance`, and implemented full `GlassSelectionPill` + drag gesture on `MotoCortexBottomNav`.
+  - [x] `HudScreen.kt`: Added subtle radial cockpit aura + `LocalBottomDockClearance` padding so HUD gauges and `BottomActionBar` never overlap the floating dock.
+  - [x] `PostRideSummaryScreen.kt`, `PerformanceLabScreen.kt`, `RiderScoreScreen.kt`: Wired dedicated sibling `LayerBackdrop` sources behind floating/hero `LiquidGlassBox` / `LiquidGlassSurface` elements (`OsmRouteMap`/`GpsTraceCanvas` map pill and Chrono/Score ambient hero cards), and expanded bottom scroll clearances (`104.dp`) on `TripHistoryScreen`, `DiagnosticsScreen`, and `SettingsScreen`.
+- [x] **Verified Post-Final Code Edit Checks:**
+  - [x] Unit Tests (`./gradlew testDebugUnitTest --rerun-tasks`): **75/75 passing across 17 suites** (`0 failures`, `0 errors`, `0 skipped`).
+  - [x] Android Lint (`./gradlew lintDebug`): **0 errors**, 41 warnings.
+  - [x] Debug & R8 Release Builds (`./gradlew assembleDebug assembleRelease`): `BUILD SUCCESSFUL` (`app-debug.apk` **17,346,145 bytes**, `app-release-unsigned.apk` **3,476,369 bytes**).
+  - [ ] Live On-Device Verification: Deferred — `adb devices -l` showed no attached device/emulator during this verification pass (`./scripts/adb_verify.sh` / APK install ready to run once `CPH2723` is reconnected).

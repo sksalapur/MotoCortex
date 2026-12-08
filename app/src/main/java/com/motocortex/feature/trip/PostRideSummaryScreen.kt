@@ -50,7 +50,12 @@ import com.motocortex.domain.trip.RiderScoreBreakdown
 import com.motocortex.ui.components.CockpitCard
 import com.motocortex.ui.components.CockpitPageHeader
 import com.motocortex.ui.theme.LiquidGlassBox
+import com.motocortex.ui.theme.LiquidGlassMode
 import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.LocalLiquidGlassEnv
+import com.motocortex.ui.theme.backdrop.backdrops.layerBackdrop
+import com.motocortex.ui.theme.backdrop.backdrops.rememberLayerBackdrop
+import com.motocortex.ui.theme.isGlassSupported
 import com.motocortex.ui.theme.tabular
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -173,34 +178,53 @@ fun PostRideSummaryScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             if (gpsPoints.size >= 2) {
+                val glassEnv = LocalLiquidGlassEnv.current
+                val useMapBackdrop = glassEnv.effectiveMode != LiquidGlassMode.OFF && isGlassSupported()
+                val mapBackdropDraw: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit =
+                    remember(colors.surfaceVariant) {
+                        {
+                            drawRect(colors.surfaceVariant)
+                            drawContent()
+                        }
+                    }
+                val mapBackdrop = rememberLayerBackdrop(onDraw = mapBackdropDraw)
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(195.dp)
                         .clip(RoundedCornerShape(12.dp))
                 ) {
-                    if (useOsmMap && isOnline) {
-                        OsmRouteMap(
-                            points = gpsPoints,
-                            lineColorArgb = colors.accent.toArgb(),
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        GpsTraceCanvas(
-                            points = gpsPoints,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (useMapBackdrop) Modifier.layerBackdrop(mapBackdrop) else Modifier)
+                    ) {
+                        if (useOsmMap && isOnline) {
+                            OsmRouteMap(
+                                points = gpsPoints,
+                                lineColorArgb = colors.accent.toArgb(),
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            GpsTraceCanvas(
+                                points = gpsPoints,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
 
-                    // Floating Liquid Glass Stat Bar anchored above the map bottom edge
+                    // Floating Liquid Glass Stat Bar refracting live route map / GPS trace underneath
                     LiquidGlassBox(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         cornerRadius = 14.dp,
-                        borderColor = colors.accent.copy(alpha = 0.45f),
-                        backdropBlur = true
+                        borderColor = colors.accent.copy(alpha = 0.42f),
+                        surfaceAlpha = if (colors.isDaylight) 0.52f else 0.44f,
+                        backdropBlur = true,
+                        backdrop = if (useMapBackdrop) mapBackdrop else null
                     ) {
                         Row(
                             modifier = Modifier

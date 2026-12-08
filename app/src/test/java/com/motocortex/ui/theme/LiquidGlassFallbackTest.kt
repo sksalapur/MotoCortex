@@ -119,4 +119,15 @@ class LiquidGlassFallbackTest {
         assertEquals(HudPalette.DAYLIGHT, HudPalette.fromId("daylight"))
         assertEquals(HudPalette.RACING_AMBER, HudPalette.fromId("RACING_AMBER"))
     }
+
+    @Test
+    fun `hardware backdrop support gates match Android S (31) blur and Tiramisu (33) lens`() {
+        assertEquals(false, isGlassSupported(Build.VERSION_CODES.R))
+        assertEquals(true, isGlassSupported(Build.VERSION_CODES.S))
+        assertEquals(true, isGlassSupported(Build.VERSION_CODES.TIRAMISU))
+
+        assertEquals(false, isLensSupported(Build.VERSION_CODES.S_V2))
+        assertEquals(true, isLensSupported(Build.VERSION_CODES.TIRAMISU))
+        assertEquals(true, isLensSupported(Build.VERSION_CODES.VANILLA_ICE_CREAM))
+    }
 }

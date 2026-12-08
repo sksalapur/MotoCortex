@@ -183,7 +183,7 @@ fun DiagnosticsScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 84.dp)
+                contentPadding = PaddingValues(bottom = 104.dp)
             ) {
                 if (searchQuery.isNotBlank()) {
                     item {
@@ -224,7 +224,7 @@ fun DiagnosticsScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 84.dp)
+                contentPadding = PaddingValues(bottom = 104.dp)
             ) {
                 if (dtcHistory.isEmpty()) {
                     item {

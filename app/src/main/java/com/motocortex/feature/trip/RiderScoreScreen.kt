@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -39,8 +40,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.motocortex.data.local.entity.TripSummaryEntity
 import com.motocortex.ui.components.CockpitCard
 import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.theme.LiquidGlassMode
 import com.motocortex.ui.theme.LiquidGlassSurface
 import com.motocortex.ui.theme.LocalCockpitColors
+import com.motocortex.ui.theme.LocalLiquidGlassEnv
+import com.motocortex.ui.theme.backdrop.backdrops.layerBackdrop
+import com.motocortex.ui.theme.backdrop.backdrops.rememberLayerBackdrop
+import com.motocortex.ui.theme.isGlassSupported
 import com.motocortex.ui.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,39 +79,74 @@ fun RiderScoreScreen(
 
         // Composite Score + 4-Axis Breakdown Card
         item {
-            LiquidGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 18.dp,
-                borderColor = colors.accent.copy(alpha = 0.40f),
-                backdropBlur = true,
-                contentPadding = PaddingValues(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RatingArcBadge(
-                        score = state.averageRating,
-                        modifier = Modifier.size(110.dp)
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        DimensionProgressRow("Smoothness", state.avgSmoothness, colors.accent)
-                        DimensionProgressRow("RPM & Warm-Up", state.avgDiscipline, colors.secondary)
-                        DimensionProgressRow("Cornering Safety", state.avgCornering, colors.warn)
-                        DimensionProgressRow("Fuel & Engine Care", state.avgEfficiency, colors.accent)
+            val glassEnv = LocalLiquidGlassEnv.current
+            val useHeroBackdrop = glassEnv.effectiveMode != LiquidGlassMode.OFF && isGlassSupported()
+            val heroDraw: androidx.compose.ui.graphics.drawscope.ContentDrawScope.() -> Unit =
+                remember(colors.canvas) {
+                    {
+                        drawRect(colors.canvas)
+                        drawContent()
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = state.coachingTip,
-                    color = colors.subInk,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
+            val heroBackdrop = rememberLayerBackdrop(onDraw = heroDraw)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .then(if (useHeroBackdrop) Modifier.layerBackdrop(heroBackdrop) else Modifier)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    colors.accent.copy(alpha = if (colors.isDaylight) 0.22f else 0.26f),
+                                    colors.surface.copy(alpha = 0.88f),
+                                    colors.canvas
+                                ),
+                                center = Offset(100f, 120f),
+                                radius = 640f
+                            )
+                        )
                 )
+
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 18.dp,
+                    borderColor = colors.accent.copy(alpha = 0.40f),
+                    backdropBlur = true,
+                    backdrop = if (useHeroBackdrop) heroBackdrop else null,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RatingArcBadge(
+                            score = state.averageRating,
+                            modifier = Modifier.size(110.dp)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            DimensionProgressRow("Smoothness", state.avgSmoothness, colors.accent)
+                            DimensionProgressRow("RPM & Warm-Up", state.avgDiscipline, colors.secondary)
+                            DimensionProgressRow("Cornering Safety", state.avgCornering, colors.warn)
+                            DimensionProgressRow("Fuel & Engine Care", state.avgEfficiency, colors.accent)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = state.coachingTip,
+                        color = colors.subInk,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                }
             }
         }
 
