@@ -228,7 +228,9 @@ fun MotoCortexNavHost(
                     }
 
                     composable(Routes.DEVICE_PICKER) {
-                        DevicePickerScreen()
+                        DevicePickerScreen(
+                            onBack = { navController.popBackStack() }
+                        )
                     }
 
                     composable(Routes.TRIP) {

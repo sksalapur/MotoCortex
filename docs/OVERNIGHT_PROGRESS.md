@@ -191,3 +191,19 @@ All 4 phases of the MotoCortex v2 overhaul are implemented, unit-tested (38/38 p
   - [x] Verified post-final edit `./gradlew testDebugUnitTest --rerun-tasks lintDebug assembleDebug assembleRelease`: **79/79 unit tests across 19 suites passing** (`0` failures, `0` errors, `0` skipped), **0 Lint errors** (43 warnings), `app-debug.apk` (**17,395,337 bytes**), R8 `app-release-unsigned.apk` (**3,493,089 bytes**).
   - [x] Installed updated `app-debug.apk` onto `camellia` (`10.198.47.242:36905`, Android 13 / SDK 33), migrated checkpointed `motocortex.db` (`TVS Ronin 225` profile, gear ratios, 17,313.7 km odo, 1 trip, 3 service records, 1 fuel log) + `cockpit_prefs.xml` + `sensor_calibration.xml` (Mount IMU offsets/axes) into `camellia`'s app sandbox, and copied `MotoCortex_Backup_OnePlus_Transfer.zip` (`23,200` bytes) to `/sdcard/Download/`.
   - [ ] Live on-screen `camellia` visual screenshots & unlocked `gfxinfo`: blocked by device lockscreen (`mDreamingLockscreen=true`) right as automated capture began.
+
+---
+
+## Bluetooth Discovery, In-App PIN Sequence & System BT Pairing Fix (`revamp/v2-autonomous`)
+
+- [x] **Eliminated System Bluetooth Settings Hijack (`AndroidManifest.xml`, `AutoPairingReceiver.kt`):**
+  - [x] Removed static `priority="1000"` `ACTION_PAIRING_REQUEST` receiver from `AndroidManifest.xml` so Android System Bluetooth Settings prompts normally instead of aborting with `"Can't communicate with OBDII"` on non-`1234` PINs.
+  - [x] Added pure Kotlin `PairingPinPolicy` (`1234` -> `1111` -> manual fallback) + `AutoPairingCoordinator` scoped strictly to active foreground in-app pairing targets inside `DevicePickerViewModel`.
+- [x] **Nearby Bluetooth Discovery, Refresh & Manual PIN UI (`DevicePickerViewModel.kt`, `DevicePickerScreen.kt`, `MotoCortexNavHost.kt`, `CockpitPrimitives.kt`):**
+  - [x] Added live Bluetooth Classic/Dual discovery (`startDiscovery()` + `ACTION_FOUND` / `ACTION_BOND_STATE_CHANGED`), header `Refresh`/`Scanning` button, live `PairingProgressBanner` (`1234` -> `1111`), and `ManualPinEntryDialog` (quick chips `1234`/`1111`/`0000`/`6789`, custom numeric PIN, and `OS Dialog` fallback).
+  - [x] Fixed `CockpitPageHeader` row `weight(1f)` + `softWrap = false` after live Redmi visual screenshot audit caught vertical character wrapping on the `Scanning`/`Refresh` button.
+- [x] **Verified Post-Final Code Edit Checks & On-Device Verification:**
+  - [x] Unit Tests (`./gradlew testDebugUnitTest --rerun-tasks`): **83/83 passing across 20 suites** (`0` failures, `0` skipped), including `AutoPairingPinPolicyTest` (4/4).
+  - [x] Android Lint (`./gradlew lintDebug`): **0 errors**, 43 warnings (0 touching `AutoPairingReceiver`/`DevicePicker`).
+  - [x] Debug & R8 Release Builds (`./gradlew assembleDebug assembleRelease`): `BUILD SUCCESSFUL` (`app-debug.apk` **17,427,993 bytes**, `app-release-unsigned.apk` **3,509,345 bytes**).
+  - [x] Redmi (`7dx4jr7x7tv4delb`, `camellia_in`): installed `app-debug.apk` (`Success`), confirmed `PAIRING_REQUEST` manifest receiver removed while retaining `motocortex.db` and `shared_prefs`, and visually inspected `bt_device_picker_v2.png` & `bt_device_picker_all.png`.

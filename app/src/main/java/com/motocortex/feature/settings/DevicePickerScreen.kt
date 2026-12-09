@@ -1,6 +1,9 @@
 package com.motocortex.feature.settings
 
-import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -10,7 +13,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,57 +33,102 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.motocortex.core.bluetooth.BluetoothPermissionGate
 import com.motocortex.core.bluetooth.ConnectionState
 import com.motocortex.ui.components.CockpitCard
 import com.motocortex.ui.components.CockpitPageHeader
+import com.motocortex.ui.components.CockpitPillButton
+import com.motocortex.ui.components.CockpitSectionHeader
 import com.motocortex.ui.theme.LocalCockpitColors
 import com.motocortex.ui.theme.tabular
-import androidx.compose.ui.text.TextStyle
 
 /**
- * Device picker screen — lists paired Bluetooth devices and allows
- * the user to select an ELM327 adapter to connect to.
- *
- * Wrapped in [BluetoothPermissionGate] to ensure BT permissions are
- * granted before showing any Bluetooth content.
+ * Device picker screen — discovers nearby Bluetooth Classic/Dual OBD-II adapters,
+ * displays paired devices, provides manual Refresh/Scan, and pairs using MotoCortex's
+ * 1234 -> 1111 -> manual PIN entry flow.
  */
 @Composable
 fun DevicePickerScreen(
+    onBack: (() -> Unit)? = null,
     viewModel: DevicePickerViewModel = hiltViewModel()
 ) {
     BluetoothPermissionGate {
-        DevicePickerContent(viewModel = viewModel)
+        DevicePickerContent(onBack = onBack, viewModel = viewModel)
     }
 }
 
-@SuppressLint("MissingPermission")
 @Composable
 private fun DevicePickerContent(
+    onBack: (() -> Unit)?,
     viewModel: DevicePickerViewModel
 ) {
     val colors = LocalCockpitColors.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val connectionState by viewModel.connectionState.collectAsState()
     val showAll by viewModel.showAll.collectAsState()
-    val devices = remember(showAll) { viewModel.getPairedDevices(showAll) }
+    val isBluetoothEnabled by viewModel.isBluetoothEnabled.collectAsState()
+    val isScanning by viewModel.isScanning.collectAsState()
+    val pairedDevices by viewModel.pairedDevices.collectAsState()
+    val nearbyDevices by viewModel.nearbyDevices.collectAsState()
+    val hiddenNearbyCount by viewModel.hiddenNearbyCount.collectAsState()
+    val scanNotice by viewModel.scanNotice.collectAsState()
+    val pairingState by viewModel.pairingState.collectAsState()
+
+    val enableBtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.startScanAndRefresh()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.startScanAndRefresh()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshPairedOnly()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Column(
         modifier = Modifier
@@ -88,12 +138,71 @@ private fun DevicePickerContent(
     ) {
         CockpitPageHeader(
             title = "Connect Adapter",
-            subtitle = "Bluetooth Classic RFCOMM OBD-II devices"
+            subtitle = "Scan nearby OBD-II adapters or select a paired unit",
+            onBack = onBack,
+            trailing = {
+                ScanRefreshButton(
+                    isScanning = isScanning,
+                    onClick = { viewModel.startScanAndRefresh() }
+                )
+            }
         )
 
         ConnectionStatusBanner(state = connectionState)
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (!isBluetoothEnabled) {
+            CockpitCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = colors.warn.copy(alpha = 0.55f),
+                backgroundColor = colors.warn.copy(alpha = 0.08f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Bluetooth Disabled",
+                            color = colors.warn,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Enable Bluetooth to scan for OBD-II adapters",
+                            color = colors.subInk,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Button(
+                        onClick = {
+                            enableBtLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.canvas
+                        ),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Enable", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        if (pairingState is InAppPairingState.Pairing) {
+            val active = pairingState as InAppPairingState.Pairing
+            PairingProgressBanner(
+                state = active,
+                onEnterPinClick = { viewModel.openManualPinEntry(active.item) },
+                onCancel = { viewModel.cancelInAppPairing() }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
 
         CockpitCard(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -101,20 +210,21 @@ private fun DevicePickerContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Show All Devices",
+                        text = "Show All Bluetooth Devices",
                         color = colors.ink,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = if (showAll) "Showing all bonded devices"
-                        else "Filtering for OBD / ELM adapters",
+                        text = if (showAll) "Showing all paired & nearby Classic/Dual units"
+                        else "Filtering OBD / ELM adapters (tap switch for all)",
                         color = colors.subInk,
                         fontSize = 12.sp
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Switch(
                     checked = showAll,
                     onCheckedChange = { viewModel.toggleShowAll() },
@@ -126,47 +236,95 @@ private fun DevicePickerContent(
                     )
                 )
             }
+            scanNotice?.let { note ->
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(text = note, color = colors.warn, fontSize = 11.sp)
+            }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        if (devices.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = if (showAll) "No paired devices found"
-                        else "No OBD/ELM adapters found",
-                        color = colors.subInk,
-                        fontSize = 16.sp
+        val isConnecting = connectionState is ConnectionState.Connecting ||
+            connectionState is ConnectionState.Initializing
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (pairedDevices.isNotEmpty()) {
+                item {
+                    CockpitSectionHeader("Paired Adapters (${pairedDevices.size})")
+                }
+                items(pairedDevices, key = { "paired_${it.address}" }) { item ->
+                    DeviceCard(
+                        item = item,
+                        isConnecting = isConnecting,
+                        onConnectOrPair = { viewModel.onDeviceClicked(item) },
+                        onEnterPin = null
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = if (!showAll) "Try enabling \"Show All Devices\" or pair your adapter in Bluetooth settings"
-                        else "Pair your ELM327 adapter in Android Bluetooth settings first",
-                        color = colors.dimInk,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
+                }
+                item { Spacer(modifier = Modifier.height(6.dp)) }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CockpitSectionHeader(
+                        title = "Nearby Discovered (${nearbyDevices.size})",
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isScanning) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(13.dp),
+                                color = colors.accent,
+                                strokeWidth = 2.dp,
+                                strokeCap = StrokeCap.Round
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Scanning…", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            if (nearbyDevices.isEmpty()) {
+                item {
+                    CockpitCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = when {
+                                isScanning -> "Scanning nearby Bluetooth Classic devices… Power on your OBD-II adapter and keep ignition ON."
+                                hiddenNearbyCount > 0 -> "Found $hiddenNearbyCount nearby Bluetooth device(s) hidden by the OBD filter. Turn on \"Show All Bluetooth Devices\" above to see them."
+                                else -> "No new OBD-II adapters found nearby. Tap Refresh after plugging the adapter in."
+                            },
+                            color = colors.subInk,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+            } else {
+                items(nearbyDevices, key = { "nearby_${it.address}" }) { item ->
+                    DeviceCard(
+                        item = item,
+                        isConnecting = isConnecting,
+                        onConnectOrPair = { viewModel.onDeviceClicked(item) },
+                        onEnterPin = { viewModel.openManualPinEntry(item) }
                     )
                 }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(devices, key = { it.address }) { device ->
-                    DeviceCard(
-                        deviceName = device.name ?: "Unknown",
-                        deviceAddress = device.address,
-                        isConnecting = connectionState is ConnectionState.Connecting ||
-                                connectionState is ConnectionState.Initializing,
-                        onClick = { viewModel.connectToDevice(device) }
+
+            if (pairedDevices.isEmpty() && nearbyDevices.isEmpty() && !isScanning) {
+                item {
+                    CockpitPillButton(
+                        text = "Scan Nearby Adapters",
+                        onClick = { viewModel.startScanAndRefresh() },
+                        selected = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -174,7 +332,7 @@ private fun DevicePickerContent(
 
         AnimatedVisibility(
             visible = connectionState is ConnectionState.Live ||
-                    connectionState is ConnectionState.Reconnecting,
+                connectionState is ConnectionState.Reconnecting,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
@@ -198,20 +356,136 @@ private fun DevicePickerContent(
             }
         }
     }
+
+    if (pairingState is InAppPairingState.NeedManualPin) {
+        val manualState = pairingState as InAppPairingState.NeedManualPin
+        ManualPinEntryDialog(
+            state = manualState,
+            onDismiss = { viewModel.cancelInAppPairing() },
+            onSubmitPin = { pin -> viewModel.pairWithCustomPin(manualState.item, pin) },
+            onUseSystemPrompt = { viewModel.pairUsingSystemDialog(manualState.item) }
+        )
+    }
+}
+
+@Composable
+private fun ScanRefreshButton(
+    isScanning: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalCockpitColors.current
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        color = colors.surface,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (isScanning) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(13.dp),
+                    color = colors.accent,
+                    strokeWidth = 2.dp
+                )
+                Text(
+                    text = "Scanning",
+                    color = colors.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            } else {
+                Text(
+                    text = "Refresh",
+                    color = colors.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PairingProgressBanner(
+    state: InAppPairingState.Pairing,
+    onEnterPinClick: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val colors = LocalCockpitColors.current
+    CockpitCard(
+        modifier = Modifier.fillMaxWidth(),
+        borderColor = colors.accent.copy(alpha = 0.55f),
+        backgroundColor = colors.accent.copy(alpha = 0.08f)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = colors.accent,
+                strokeWidth = 2.5.dp
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Pairing ${state.item.name}",
+                    color = colors.ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (state.usingSystemPrompt) {
+                        "Respond to Android's pairing dialog…"
+                    } else {
+                        "Testing PIN ${state.activePin} (${state.attemptNumber}/${state.totalAttempts}) — fallback to manual entry if rejected"
+                    },
+                    color = colors.subInk,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onEnterPinClick) {
+                Text("Enter PIN", color = colors.accent, fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = onCancel) {
+                Text("Cancel", color = colors.dimInk, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
 }
 
 @Composable
 private fun DeviceCard(
-    deviceName: String,
-    deviceAddress: String,
+    item: BtAdapterItem,
     isConnecting: Boolean,
-    onClick: () -> Unit
+    onConnectOrPair: () -> Unit,
+    onEnterPin: (() -> Unit)?
 ) {
     val colors = LocalCockpitColors.current
     CockpitCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = !isConnecting) { onClick() }
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = !isConnecting) { onConnectOrPair() }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -220,13 +494,17 @@ private fun DeviceCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(colors.accent.copy(alpha = 0.14f), CircleShape),
+                    .background(
+                        color = if (item.isObdLike) colors.secondary.copy(alpha = 0.16f)
+                        else colors.accent.copy(alpha = 0.14f),
+                        shape = CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "BT",
-                    color = colors.accent,
-                    fontSize = 12.sp,
+                    text = if (item.isObdLike) "OBD" else "BT",
+                    color = if (item.isObdLike) colors.secondary else colors.accent,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Black
                 )
             }
@@ -235,26 +513,136 @@ private fun DeviceCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = deviceName,
+                    text = item.name,
                     color = colors.ink,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = deviceAddress,
+                    text = "${item.address} · ${item.transportLabel}" +
+                        if (item.isBonded) " · Paired" else " · Tap to pair",
                     color = colors.dimInk,
-                    style = TextStyle(fontSize = 12.sp).tabular()
+                    style = TextStyle(fontSize = 11.sp).tabular(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
+            if (!item.isBonded && onEnterPin != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "PIN",
+                    color = colors.warn,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(0.75.dp, colors.warn.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        .clickable(enabled = !isConnecting, onClick = onEnterPin)
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Connect",
+                text = when {
+                    isConnecting -> "…"
+                    item.isBonded -> "Connect"
+                    else -> "Pair"
+                },
                 color = if (isConnecting) colors.dimInk else colors.accent,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
+}
+
+@Composable
+private fun ManualPinEntryDialog(
+    state: InAppPairingState.NeedManualPin,
+    onDismiss: () -> Unit,
+    onSubmitPin: (String) -> Unit,
+    onUseSystemPrompt: () -> Unit
+) {
+    val colors = LocalCockpitColors.current
+    var pinText by remember(state.item.address) { mutableStateOf("1234") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = {
+            Text("Pair ${state.item.name}", color = colors.ink, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = state.statusNote,
+                    color = colors.subInk,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("1234", "1111", "0000", "6789").forEach { preset ->
+                        val selected = pinText == preset
+                        Text(
+                            text = preset,
+                            color = if (selected) colors.canvas else colors.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) colors.accent else colors.accent.copy(alpha = 0.14f))
+                                .clickable { pinText = preset }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = pinText,
+                    onValueChange = { pinText = it },
+                    label = { Text("Pairing PIN", color = colors.dimInk) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.hairlineBorder,
+                        focusedTextColor = colors.ink,
+                        unfocusedTextColor = colors.ink
+                    )
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSubmitPin(pinText) },
+                enabled = pinText.trim().isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.canvas
+                )
+            ) {
+                Text("Pair & Connect", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onUseSystemPrompt) {
+                    Text("OS Dialog", color = colors.warn, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = colors.dimInk)
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -270,8 +658,8 @@ private fun ConnectionStatusBanner(state: ConnectionState) {
     }
 
     val isPulsing = state is ConnectionState.Connecting ||
-            state is ConnectionState.Initializing ||
-            state is ConnectionState.Reconnecting
+        state is ConnectionState.Initializing ||
+        state is ConnectionState.Reconnecting
 
     val animatedAlpha = if (isPulsing) {
         val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -305,7 +693,6 @@ private fun ConnectionStatusBanner(state: ConnectionState) {
             .alpha(animatedAlpha),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Status dot
         Box(
             modifier = Modifier
                 .size(8.dp)
@@ -318,7 +705,7 @@ private fun ConnectionStatusBanner(state: ConnectionState) {
             color = animatedColor,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1
+            maxLines = 2
         )
     }
 }

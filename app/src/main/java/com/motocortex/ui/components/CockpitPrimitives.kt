@@ -103,7 +103,12 @@ fun CockpitPageHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .then(if (trailing != null) Modifier.padding(end = 10.dp) else Modifier),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             if (onBack != null) {
                 IconButton(
                     onClick = onBack,
@@ -122,7 +127,7 @@ fun CockpitPageHeader(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
             }
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     color = colors.ink,
