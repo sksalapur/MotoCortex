@@ -12,6 +12,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
+enum class RouteMapPreference(val id: String) {
+    AUTO("auto"),
+    OSM_MAP("osm_map"),
+    SPEED_TRACE("speed_trace");
+
+    companion object {
+        fun fromId(id: String?): RouteMapPreference? =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) }
+    }
+}
+
 @androidx.compose.runtime.Immutable
 data class CockpitUiConfig(
     val hudLayout: HudLayout = HudLayout.NEO,
@@ -22,7 +33,8 @@ data class CockpitUiConfig(
     val powerUnitKw: Boolean = true,
     val externalImuEnabled: Boolean = false,
     val externalImuPort: Int = 49155,
-    val liquidGlassMode: LiquidGlassMode = LiquidGlassMode.FULL
+    val liquidGlassMode: LiquidGlassMode = LiquidGlassMode.FULL,
+    val routeMapPreference: RouteMapPreference = RouteMapPreference.AUTO
 )
 
 /**
@@ -43,6 +55,7 @@ class CockpitPreferences @Inject constructor(
         private const val KEY_POWER_KW = "power_unit_kw"
         private const val KEY_EXTERNAL_IMU = "external_imu_enabled"
         private const val KEY_LIQUID_GLASS = "liquid_glass_mode"
+        private const val KEY_ROUTE_MAP_MODE = "route_map_mode"
     }
 
     private val prefs: SharedPreferences =
@@ -63,7 +76,10 @@ class CockpitPreferences @Inject constructor(
             externalImuEnabled = prefs.getBoolean(KEY_EXTERNAL_IMU, false),
             liquidGlassMode = LiquidGlassMode.fromId(
                 prefs.getString(KEY_LIQUID_GLASS, LiquidGlassMode.FULL.id)
-            ) ?: LiquidGlassMode.FULL
+            ) ?: LiquidGlassMode.FULL,
+            routeMapPreference = RouteMapPreference.fromId(
+                prefs.getString(KEY_ROUTE_MAP_MODE, RouteMapPreference.AUTO.id)
+            ) ?: RouteMapPreference.AUTO
         )
     }
 
@@ -105,6 +121,11 @@ class CockpitPreferences @Inject constructor(
     fun setLiquidGlassMode(mode: LiquidGlassMode) {
         prefs.edit().putString(KEY_LIQUID_GLASS, mode.id).apply()
         _config.value = _config.value.copy(liquidGlassMode = mode)
+    }
+
+    fun setRouteMapPreference(mode: RouteMapPreference) {
+        prefs.edit().putString(KEY_ROUTE_MAP_MODE, mode.id).apply()
+        _config.value = _config.value.copy(routeMapPreference = mode)
     }
 
     /** Reloads config from disk after a backup restore commits new SharedPreferences values. */

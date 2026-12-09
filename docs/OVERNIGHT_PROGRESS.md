@@ -207,3 +207,19 @@ All 4 phases of the MotoCortex v2 overhaul are implemented, unit-tested (38/38 p
   - [x] Android Lint (`./gradlew lintDebug`): **0 errors**, 43 warnings (0 touching `AutoPairingReceiver`/`DevicePicker`).
   - [x] Debug & R8 Release Builds (`./gradlew assembleDebug assembleRelease`): `BUILD SUCCESSFUL` (`app-debug.apk` **17,427,993 bytes**, `app-release-unsigned.apk` **3,509,345 bytes**).
   - [x] Redmi (`7dx4jr7x7tv4delb`, `camellia_in`): installed `app-debug.apk` (`Success`), confirmed `PAIRING_REQUEST` manifest receiver removed while retaining `motocortex.db` and `shared_prefs`, and visually inspected `bt_device_picker_v2.png` & `bt_device_picker_all.png`.
+
+---
+
+## Interactive Full-Screen Route Viewer, Manual DTE Calibration & Backup Sync (`revamp/v2-autonomous`)
+
+- [x] **Interactive Full-Screen Live Map & Speed Trace (`LocationResolver.kt`, `RouteViewportMath.kt`, `PostRideSummaryViewModel.kt`, `PostRideSummaryScreen.kt`, `CockpitPreferences.kt`, `MotoIcons.kt`):**
+  - [x] Added reactive `NetworkCallback` reachability (`LocationResolver.observeInternetAvailability()`) so `PostRideSummaryViewModel.isOnline` updates automatically when Wi-Fi/cellular reconnects after a ride.
+  - [x] Made both `OsmRouteMap` and `GpsTraceCanvas` previews clickable (`Expand` pill + full box tap target) opening full-screen `ExpandedRouteViewerDialog` with multi-touch OSMDroid pinch/pan/Peak/Start/Finish pins, focal-pinned pinch-to-zoom (`1×–16×`), double-tap zoom, drag pan, `+`/`−`/`Fit` controls, collision-free `START`/`MAX`/`FINISH` canvas callouts, and persisted `RouteMapPreference` (`route_map_mode` in `cockpit_prefs.xml`).
+- [x] **Manual Distance-to-Empty (DTE) Range Calibration & Backup Inclusion (`FuelRepository.kt`, `FuelEconomyCalculator.kt`, `DerivedMetricsEngine.kt`, `SettingsViewModel.kt`, `SettingsScreen.kt`, `DataBackupManager.kt`):**
+  - [x] Added `DteCalibrationMath.computeFromTargetDte` + `FuelRepository.calibrateRangeFromDte(...)` + `DerivedMetricsEngine.notifyFuelCalibrationUpdated(...)` to align remaining tank fuel & baseline `km/L` directly from bike cluster DTE (`CalibrateRangeDteDialog` under both *Bike & Calibrations* `Range / DTE` and *Garage & Chrono* `Calibrate DTE`), plus live projected tank/range preview inside `LogRefuelDialog`.
+  - [x] Extended `DataBackupManager` `backup_manifest.json` and `BackupImportSummary` with explicit DTE calibration (`activeFuelCalibration`: `remainingFuelL`, `baselineMileageKmL`, `estimatedDteKm`, `veCorrectionFactor`, `currentOdometerKm`), `fuelLogCount`, and `routeMapMode` (`cockpit_prefs.xml`), plus unit suites (`RouteViewportMathTest`, `DteCalibrationMathTest`, `DataBackupManagerTest`).
+- [x] **Verified Post-Final Code Edit Checks & On-Device Inspection:**
+  - [x] Unit Tests (`./gradlew testDebugUnitTest --rerun-tasks`): **91/91 passing across 22 suites** (`0` failures, `0` skipped).
+  - [x] Android Lint (`./gradlew lintDebug`): **0 errors**, 42 warnings (cleaned all `ModifierParameter` and `UseKtx`/`commit` warnings in edited files).
+  - [x] Debug & R8 Release Builds (`./gradlew assembleDebug assembleRelease`): `BUILD SUCCESSFUL` (`app-debug.apk` **17,509,913 bytes**, `app-release-unsigned.apk` **3,525,729 bytes**).
+  - [x] Redmi (`7dx4jr7x7tv4delb`) deploy + live visual inspection: verified `route_preview_osm.png`, `route_expanded_live_osm.png`, `route_zoomed_trace_v2.png`, `settings_bike_cal.png`, and `settings_dte_dialog.png` with zero crashes.

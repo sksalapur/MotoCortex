@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import android.util.Log
 import android.util.Xml
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import com.motocortex.BuildConfig
 import com.motocortex.data.local.MotoCortexDatabase
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,10 @@ data class BackupImportSummary(
     val profileCount: Int,
     val tripCount: Int,
     val serviceCount: Int,
-    val perfRunCount: Int
+    val perfRunCount: Int,
+    val fuelLogCount: Int = 0,
+    val calibratedDteKm: Int? = null,
+    val remainingFuelL: Double? = null
 )
 
 /**
@@ -147,8 +151,8 @@ object DataBackupManager {
             val stagedWal = File(stagedDb.parentFile, "$DB_NAME-wal").takeIf { it.exists() && it.length() > 0L }
             val stagedShm = File(stagedDb.parentFile, "$DB_NAME-shm").takeIf { it.exists() && it.length() > 0L }
 
-            // Validate MotoCortex tables & summarize restored counts before mutating live data
-            val (profiles, trips, services, perfRuns) = inspectDatabaseCounts(stagedDb)
+            // Validate MotoCortex tables & summarize restored counts + DTE calibration before mutating live data
+            val inspection = inspectDatabaseSummary(stagedDb)
 
             // Locate all preference XML files (`shared_prefs/*.xml` or root `*.xml`)
             val stagedPrefFiles = collectStagedPrefFiles(stageDir)
@@ -191,10 +195,13 @@ object DataBackupManager {
                 BackupImportSummary(
                     dbRestored = true,
                     prefFilesRestored = restoredPrefNames,
-                    profileCount = profiles,
-                    tripCount = trips,
-                    serviceCount = services,
-                    perfRunCount = perfRuns
+                    profileCount = inspection.profileCount,
+                    tripCount = inspection.tripCount,
+                    serviceCount = inspection.serviceCount,
+                    perfRunCount = inspection.perfRunCount,
+                    fuelLogCount = inspection.fuelLogCount,
+                    calibratedDteKm = inspection.calibratedDteKm,
+                    remainingFuelL = inspection.remainingFuelL
                 )
             )
         } catch (e: Exception) {
@@ -248,11 +255,67 @@ object DataBackupManager {
             ?.sortedBy { it.name }
             .orEmpty()
 
+        val dbInspection = try {
+            val primaryDb = File(dbDir, dbName)
+            if (hasValidSqliteHeader(primaryDb)) inspectDatabaseSummary(primaryDb) else null
+        } catch (_: Exception) {
+            null
+        }
+        val cockpitMapMode = try {
+            val cockpitXml = prefFiles.firstOrNull { it.name == "cockpit_prefs.xml" }
+            if (cockpitXml != null) {
+                FileInputStream(cockpitXml).use { parseSharedPrefsXmlToMap(it)["route_map_mode"] as? String }
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+
         val manifestJson = JSONObject().apply {
             put("format", "motocortex-backup-v2")
             put("dbVersion", 2)
             put("appVersion", appVersion)
             put("createdAtMs", System.currentTimeMillis())
+            put("includesDteCalibration", true)
+            put("includesFuelLogs", true)
+            put("includesRouteViewerPreference", true)
+            put(
+                "schemaFeatures",
+                JSONArray(
+                    listOf(
+                        "bike_profiles",
+                        "dte_range_calibration",
+                        "fuel_logs",
+                        "gear_ratios",
+                        "tps_bounds",
+                        "mount_imu",
+                        "hud_visuals",
+                        "route_map_preference",
+                        "service_records",
+                        "performance_runs",
+                        "dtc_history"
+                    )
+                )
+            )
+            if (cockpitMapMode != null) {
+                put("routeMapMode", cockpitMapMode)
+            }
+            if (dbInspection != null) {
+                put("profileCount", dbInspection.profileCount)
+                put("tripCount", dbInspection.tripCount)
+                put("fuelLogCount", dbInspection.fuelLogCount)
+                put(
+                    "activeFuelCalibration",
+                    JSONObject().apply {
+                        dbInspection.activeBikeName?.let { put("bikeName", it) }
+                        dbInspection.tankCapacityL?.let { put("fuelTankCapacityL", it) }
+                        dbInspection.remainingFuelL?.let { put("remainingFuelL", it) }
+                        dbInspection.baselineMileageKmL?.let { put("baselineMileageKmL", it) }
+                        dbInspection.calibratedDteKm?.let { put("estimatedDteKm", it) }
+                        dbInspection.veCorrectionFactor?.let { put("veCorrectionFactor", it) }
+                        dbInspection.currentOdometerKm?.let { put("currentOdometerKm", it) }
+                    }
+                )
+            }
             put("databaseFiles", JSONArray(dbFiles.map { "databases/${it.name}" }))
             put("prefFiles", JSONArray(prefFiles.map { "shared_prefs/${it.name}" }))
         }.toString(2)
@@ -317,7 +380,22 @@ object DataBackupManager {
         return String(header, Charsets.US_ASCII) == SQLITE_HEADER
     }
 
-    private fun inspectDatabaseCounts(dbFile: File): IntArray {
+    private data class DatabaseSummaryInspection(
+        val profileCount: Int,
+        val tripCount: Int,
+        val serviceCount: Int,
+        val perfRunCount: Int,
+        val fuelLogCount: Int,
+        val activeBikeName: String?,
+        val tankCapacityL: Double?,
+        val remainingFuelL: Double?,
+        val baselineMileageKmL: Double?,
+        val calibratedDteKm: Int?,
+        val veCorrectionFactor: Double?,
+        val currentOdometerKm: Double?
+    )
+
+    private fun inspectDatabaseSummary(dbFile: File): DatabaseSummaryInspection {
         val db = SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
         return try {
             val requiredTables = listOf("bike_profiles", "trip_summaries", "telemetry_samples")
@@ -331,11 +409,45 @@ object DataBackupManager {
                     }
                 }
             }
-            intArrayOf(
-                queryCount(db, "bike_profiles"),
-                queryCount(db, "trip_summaries"),
-                queryCountSafe(db, "service_records"),
-                queryCountSafe(db, "performance_runs")
+            var bikeName: String? = null
+            var tankCap: Double? = null
+            var remFuel: Double? = null
+            var baselineKmL: Double? = null
+            var dteKm: Int? = null
+            var veFactor: Double? = null
+            var odoKm: Double? = null
+            try {
+                db.rawQuery(
+                    "SELECT bikeName, fuelTankCapacityL, remainingFuelL, baselineMileageKmL, veCorrectionFactor, currentOdometerKm " +
+                        "FROM bike_profiles WHERE isActive = 1 LIMIT 1",
+                    null
+                ).use { c ->
+                    if (c.moveToFirst()) {
+                        bikeName = c.getString(0)
+                        tankCap = c.getDouble(1)
+                        remFuel = c.getDouble(2)
+                        baselineKmL = c.getDouble(3)
+                        dteKm = ((remFuel ?: 0.0) * (baselineKmL ?: 0.0)).coerceAtLeast(0.0).toInt()
+                        veFactor = c.getDouble(4)
+                        odoKm = c.getDouble(5)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            DatabaseSummaryInspection(
+                profileCount = queryCount(db, "bike_profiles"),
+                tripCount = queryCount(db, "trip_summaries"),
+                serviceCount = queryCountSafe(db, "service_records"),
+                perfRunCount = queryCountSafe(db, "performance_runs"),
+                fuelLogCount = queryCountSafe(db, "fuel_logs"),
+                activeBikeName = bikeName,
+                tankCapacityL = tankCap,
+                remainingFuelL = remFuel,
+                baselineMileageKmL = baselineKmL,
+                calibratedDteKm = dteKm,
+                veCorrectionFactor = veFactor,
+                currentOdometerKm = odoKm
             )
         } finally {
             db.close()
@@ -411,18 +523,19 @@ object DataBackupManager {
 
     private fun applyXmlToSharedPreferences(context: Context, prefName: String, xmlFile: File) {
         val parsed = FileInputStream(xmlFile).use { parseSharedPrefsXmlToMap(it) }
-        val editor = context.getSharedPreferences(prefName, Context.MODE_PRIVATE).edit().clear()
-        parsed.forEach { (key, value) ->
-            when (value) {
-                is String -> editor.putString(key, value)
-                is Boolean -> editor.putBoolean(key, value)
-                is Int -> editor.putInt(key, value)
-                is Long -> editor.putLong(key, value)
-                is Float -> editor.putFloat(key, value)
-                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+        context.getSharedPreferences(prefName, Context.MODE_PRIVATE).edit(commit = true) {
+            clear()
+            parsed.forEach { (key, value) ->
+                when (value) {
+                    is String -> putString(key, value)
+                    is Boolean -> putBoolean(key, value)
+                    is Int -> putInt(key, value)
+                    is Long -> putLong(key, value)
+                    is Float -> putFloat(key, value)
+                    is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
+                }
             }
         }
-        editor.commit()
     }
 
     private fun writeZipToPublicDownloads(context: Context, cacheZipFile: File, fileName: String): String {

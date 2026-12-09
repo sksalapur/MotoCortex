@@ -79,6 +79,19 @@ class FuelEconomyCalculator(
         )
     }
 
+    /**
+     * Synchronizes both remaining fuel volume and baseline economy (e.g. after DTE cluster
+     * calibration or full-tank refuel), updating live DTE immediately.
+     */
+    fun calibrateFuelAndBaseline(remainingLitres: Double, newBaselineMileageKmL: Double) {
+        this.baselineMileageKmL = newBaselineMileageKmL.coerceIn(5.0, 120.0)
+        this.remainingFuelL = remainingLitres.coerceIn(0.0, tankCapacityL)
+        currentSnapshot = currentSnapshot.copy(
+            remainingFuelL = this.remainingFuelL,
+            dteKm = computeDte()
+        )
+    }
+
     fun update(
         mafGps: Double?,
         speedKmh: Double?,

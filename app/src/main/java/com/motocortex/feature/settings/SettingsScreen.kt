@@ -29,7 +29,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.KeyboardType
+import com.motocortex.data.repository.DteCalibrationMath
+import java.util.Locale
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -90,7 +94,7 @@ private enum class SettingsCategory(
     val subtitle: String
 ) {
     VISUALS("Visuals & HUD", "Layout, palette, Liquid Glass & overlays"),
-    BIKE_CALIBRATION("Bike & Calibrations", "Active machine, gears, TPS, Mount IMU & harness"),
+    BIKE_CALIBRATION("Bike & Calibrations", "Active machine, gears, TPS, range/DTE & Mount IMU"),
     GARAGE_TOOLS("Garage & Chrono", "Refuel log, service intervals & chrono tests"),
     BACKUP("Backup & Restore", "Full .zip export & file-picker restore"),
     SYSTEM("System Info", "App version, storage & SDK targets")
@@ -125,6 +129,7 @@ fun SettingsScreen(
 
     var selectedCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     var showTpsWizard by remember { mutableStateOf(false) }
+    var showDteCalibrationDialog by remember { mutableStateOf(false) }
     var showRefuelDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -348,18 +353,20 @@ fun SettingsScreen(
                         }
 
                         activeProfile?.let { profile ->
+                            val estimatedDteKm = (profile.remainingFuelL * profile.baselineMileageKmL)
+                                .coerceAtLeast(0.0).toInt()
                             Spacer(modifier = Modifier.height(12.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                DetailChip("Tank", "${profile.fuelTankCapacityL}L")
-                                DetailChip("Gears", profile.gearCount.toString())
-                                DetailChip("Disp.", "${profile.displacementCc.toInt()}cc")
+                                DetailChip("Tank", "${String.format(Locale.US, "%.1f", profile.fuelTankCapacityL)}L")
+                                DetailChip("Fuel", "${String.format(Locale.US, "%.2f", profile.remainingFuelL)}L")
+                                DetailChip("Range", "${estimatedDteKm}km")
                                 DetailChip("Odo", "${profile.currentOdometerKm.toInt()}km")
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                DetailChip("Fuel", "${String.format(java.util.Locale.US, "%.1f", profile.remainingFuelL)}L")
+                                DetailChip("Gears", profile.gearCount.toString())
                                 DetailChip("TPS", "${profile.tpsIdlePct.toInt()}-${profile.tpsWotPct.toInt()}%")
-                                DetailChip("VE", "x${String.format(java.util.Locale.US, "%.2f", profile.veCorrectionFactor)}")
+                                DetailChip("VE", "x${String.format(Locale.US, "%.2f", profile.veCorrectionFactor)}")
                                 DetailChip("PIDs", countPids(profile.supportedPidsJson).toString())
                             }
                         }
@@ -396,10 +403,20 @@ fun SettingsScreen(
                                 onClick = { showTpsWizard = true },
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CockpitPillButton(
                                 text = "Mount IMU",
                                 icon = MotoIcons.ImuAxis,
                                 onClick = onNavigateToCalibrateMount,
+                                modifier = Modifier.weight(1f)
+                            )
+                            CockpitPillButton(
+                                text = "Range / DTE",
+                                icon = MotoIcons.FuelDrop,
+                                accent = colors.secondary,
+                                onClick = { showDteCalibrationDialog = true },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -471,22 +488,34 @@ fun SettingsScreen(
                         onBack = { selectedCategory = null }
                     )
                     CockpitCard(modifier = Modifier.fillMaxWidth()) {
+                        val remFuel = activeProfile?.remainingFuelL ?: 0.0
+                        val tankCap = activeProfile?.fuelTankCapacityL ?: 14.0
+                        val baseKmL = activeProfile?.baselineMileageKmL ?: 40.0
+                        val estDte = (remFuel * baseKmL).coerceAtLeast(0.0).toInt()
                         SubGroupLabel("Fueling & Economy")
                         Text(
-                            text = "Log fill-ups, track tank level (${String.format(java.util.Locale.US, "%.1f", activeProfile?.remainingFuelL ?: 0.0)} L remaining), and auto-calibrate Speed-Density VE.",
+                            text = "Tank: ${String.format(Locale.US, "%.2f", remFuel)} / ${String.format(Locale.US, "%.1f", tankCap)} L · Est. Range: $estDte km (${String.format(Locale.US, "%.1f", baseKmL)} km/L baseline).",
                             color = colors.subInk,
                             fontSize = 12.sp,
                             lineHeight = 17.sp
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        CockpitPillButton(
-                            text = "Log Refuel",
-                            icon = MotoIcons.FuelDrop,
-                            accent = colors.secondary,
-                            selected = true,
-                            onClick = { showRefuelDialog = true },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CockpitPillButton(
+                                text = "Calibrate DTE",
+                                icon = MotoIcons.ThrottleDial,
+                                onClick = { showDteCalibrationDialog = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                            CockpitPillButton(
+                                text = "Log Refuel",
+                                icon = MotoIcons.FuelDrop,
+                                accent = colors.secondary,
+                                selected = true,
+                                onClick = { showRefuelDialog = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     CockpitCard(modifier = Modifier.fillMaxWidth()) {
@@ -516,7 +545,7 @@ fun SettingsScreen(
                     )
                     CockpitCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "Packages all bike profiles, gear ratios, TPS bounds, Mount IMU calibration, HUD visuals, trips, GPS traces, fuel logs, service logs, and performance runs into a single .zip in Downloads.",
+                            text = "Packages all bike profiles, Range/DTE & fuel calibration, gear ratios, TPS bounds, Mount IMU calibration, HUD visuals & route viewer mode, trips, GPS traces, fuel logs, service logs, and performance runs into a single .zip in Downloads.",
                             color = colors.subInk,
                             fontSize = 12.sp,
                             lineHeight = 18.sp
@@ -598,10 +627,14 @@ fun SettingsScreen(
                 Text("Backup Restored", color = colors.secondary, fontWeight = FontWeight.Bold)
             },
             text = {
+                val rangeNote = summary.calibratedDteKm?.let { dte ->
+                    val remStr = summary.remainingFuelL?.let { String.format(Locale.US, "%.2f", it) } ?: "--"
+                    "\nRestored Range: $dte km ($remStr L remaining)."
+                } ?: ""
                 Text(
                     text = "Loaded ${summary.profileCount} bike profile(s), ${summary.tripCount} trip(s), " +
-                        "${summary.serviceCount} service log(s), ${summary.perfRunCount} perf run(s), " +
-                        "and ${summary.prefFilesRestored.size} calibration/UI preference file(s).\n\n" +
+                        "${summary.fuelLogCount} fuel log(s), ${summary.serviceCount} service log(s), " +
+                        "${summary.perfRunCount} perf run(s), and ${summary.prefFilesRestored.size} calibration/UI preference file(s).$rangeNote\n\n" +
                         "MotoCortex will relaunch cleanly to apply the restored database.",
                     color = colors.subInk,
                     fontSize = 13.sp,
@@ -636,11 +669,26 @@ fun SettingsScreen(
         )
     }
 
+    if (showDteCalibrationDialog) {
+        CalibrateRangeDteDialog(
+            bikeName = activeProfile?.bikeName ?: "Active Bike",
+            tankCapacityL = activeProfile?.fuelTankCapacityL ?: 14.0,
+            currentRemainingFuelL = activeProfile?.remainingFuelL ?: 14.0,
+            currentBaselineKmL = activeProfile?.baselineMileageKmL ?: 40.0,
+            onDismiss = { showDteCalibrationDialog = false },
+            onApply = { targetDteKm, baselineKmL ->
+                viewModel.calibrateRangeDte(targetDteKm, baselineKmL)
+                showDteCalibrationDialog = false
+            }
+        )
+    }
+
     if (showRefuelDialog) {
         LogRefuelDialog(
             currentOdometer = activeProfile?.currentOdometerKm ?: 0.0,
             tankCapacityL = activeProfile?.fuelTankCapacityL ?: 14.0,
             remainingFuelL = activeProfile?.remainingFuelL ?: 14.0,
+            baselineMileageKmL = activeProfile?.baselineMileageKmL ?: 40.0,
             onDismiss = { showRefuelDialog = false },
             onConfirm = { odo, litres, fullTank, cost, applyVe ->
                 viewModel.logRefuel(odo, litres, fullTank, cost, applyVe)
@@ -875,10 +923,157 @@ private fun TpsCalibrationDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun CalibrateRangeDteDialog(
+    bikeName: String,
+    tankCapacityL: Double,
+    currentRemainingFuelL: Double,
+    currentBaselineKmL: Double,
+    onDismiss: () -> Unit,
+    onApply: (targetDteKm: Double, baselineMileageKmL: Double) -> Unit
+) {
+    val colors = LocalCockpitColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val initialDte = (currentRemainingFuelL * currentBaselineKmL).coerceAtLeast(0.0)
+    var dteText by remember { mutableStateOf(String.format(Locale.US, "%.0f", initialDte)) }
+    var baselineText by remember { mutableStateOf(String.format(Locale.US, "%.1f", currentBaselineKmL)) }
+
+    val parsedDte = dteText.toDoubleOrNull()
+    val parsedBaseline = baselineText.toDoubleOrNull()
+    val preview = if (parsedDte != null && parsedDte >= 0.0 && parsedBaseline != null && parsedBaseline >= 5.0) {
+        DteCalibrationMath.computeFromTargetDte(
+            targetDteKm = parsedDte,
+            baselineMileageKmL = parsedBaseline,
+            tankCapacityL = tankCapacityL
+        )
+    } else null
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.Transparent,
+        dragHandle = null
+    ) {
+        LiquidGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            cornerRadius = 24.dp,
+            borderColor = colors.accent.copy(alpha = 0.5f),
+            tintColor = colors.accent,
+            backdropBlur = true,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            Text("Calibrate Range (DTE)", color = colors.ink, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "$bikeName · Current: ${String.format(Locale.US, "%.2f", currentRemainingFuelL)} L / ${String.format(Locale.US, "%.1f", tankCapacityL)} L (${initialDte.toInt()} km)",
+                color = colors.subInk,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = dteText,
+                    onValueChange = { dteText = it },
+                    label = { Text("Bike Cluster Range / DTE (km)", color = colors.dimInk) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.hairlineBorder,
+                        focusedTextColor = colors.ink,
+                        unfocusedTextColor = colors.ink
+                    )
+                )
+                OutlinedTextField(
+                    value = baselineText,
+                    onValueChange = { baselineText = it },
+                    label = { Text("Cluster Avg Economy (km/L)", color = colors.dimInk) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.hairlineBorder,
+                        focusedTextColor = colors.ink,
+                        unfocusedTextColor = colors.ink
+                    )
+                )
+
+                Surface(
+                    color = colors.surfaceVariant.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.75.dp, colors.accent.copy(alpha = 0.35f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (preview != null) {
+                            Text(
+                                text = "Calibrated Tank: ${String.format(Locale.US, "%.2f", preview.remainingFuelL)} L → Range: ${preview.resultingDteKm.toInt()} km",
+                                color = colors.secondary,
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold).tabular()
+                            )
+                            if (preview.wasClampedToTank) {
+                                Text(
+                                    text = "Requested range exceeds full tank (${String.format(Locale.US, "%.1f", tankCapacityL)} L) — clamped to full.",
+                                    color = colors.warn,
+                                    fontSize = 11.sp
+                                )
+                            } else {
+                                Text(
+                                    text = "Live fuel burn while riding & future Log Refuel additions will update from this level automatically.",
+                                    color = colors.subInk,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "Enter valid range (>= 0 km) and baseline economy (>= 5 km/L).",
+                                color = colors.warn,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("Cancel", color = colors.subInk, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = {
+                        if (parsedDte != null && parsedBaseline != null) {
+                            onApply(parsedDte, parsedBaseline)
+                        }
+                    },
+                    enabled = preview != null,
+                    modifier = Modifier.weight(1.4f),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.canvas),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Sync Range", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun LogRefuelDialog(
     currentOdometer: Double,
     tankCapacityL: Double,
     remainingFuelL: Double,
+    baselineMileageKmL: Double,
     onDismiss: () -> Unit,
     onConfirm: (odometerKm: Double, litres: Double, isFullTank: Boolean, costInr: Double, applyVe: Boolean) -> Unit
 ) {
@@ -886,16 +1081,24 @@ private fun LogRefuelDialog(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var isFullTank by remember { mutableStateOf(true) }
     var litresText by remember {
-        mutableStateOf(String.format(java.util.Locale.US, "%.2f", (tankCapacityL - remainingFuelL).coerceAtLeast(1.0)))
+        mutableStateOf(String.format(Locale.US, "%.2f", (tankCapacityL - remainingFuelL).coerceAtLeast(1.0)))
     }
-    var odometerText by remember { mutableStateOf(String.format(java.util.Locale.US, "%.1f", currentOdometer)) }
+    var odometerText by remember { mutableStateOf(String.format(Locale.US, "%.1f", currentOdometer)) }
     var costText by remember { mutableStateOf("0") }
     var applyVe by remember { mutableStateOf(true) }
+
+    val parsedLitres = litresText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+    val projectedFuelL = if (isFullTank) {
+        tankCapacityL
+    } else {
+        (remainingFuelL + parsedLitres).coerceIn(0.0, tankCapacityL)
+    }
+    val projectedDteKm = (projectedFuelL * baselineMileageKmL).coerceAtLeast(0.0).toInt()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        containerColor = Color.Transparent,
         dragHandle = null
     ) {
         LiquidGlassSurface(
@@ -931,6 +1134,7 @@ private fun LogRefuelDialog(
                     onValueChange = { litresText = it },
                     label = { Text("Litres Added (L)", color = colors.dimInk) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = colors.accent,
@@ -944,6 +1148,7 @@ private fun LogRefuelDialog(
                     onValueChange = { odometerText = it },
                     label = { Text("Odometer (km)", color = colors.dimInk) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = colors.accent,
@@ -957,6 +1162,7 @@ private fun LogRefuelDialog(
                     onValueChange = { costText = it },
                     label = { Text("Cost (INR)", color = colors.dimInk) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = colors.accent,
@@ -965,6 +1171,20 @@ private fun LogRefuelDialog(
                         unfocusedTextColor = colors.ink
                     )
                 )
+                Surface(
+                    color = colors.surfaceVariant.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.75.dp, colors.secondary.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = "After Fill: ${String.format(Locale.US, "%.2f", projectedFuelL)} / ${String.format(Locale.US, "%.1f", tankCapacityL)} L · Est. Range: ~$projectedDteKm km",
+                        color = colors.secondary,
+                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold).tabular(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
                 if (isFullTank) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(

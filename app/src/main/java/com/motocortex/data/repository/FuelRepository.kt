@@ -16,8 +16,41 @@ data class RefuelResult(
     val logId: Long,
     val newRemainingFuelL: Double,
     val computedMileageKmL: Double?,
-    val suggestedVeFactor: Double?
+    val suggestedVeFactor: Double?,
+    val estimatedDteKm: Double
 )
+
+data class DteCalibrationResult(
+    val remainingFuelL: Double,
+    val baselineMileageKmL: Double,
+    val resultingDteKm: Double,
+    val wasClampedToTank: Boolean
+)
+
+/**
+ * Pure Kotlin math converting a bike cluster Distance-to-Empty reading (e.g., `30 km`)
+ * into an equivalent calibrated tank fuel volume (`targetDteKm / baselineMileageKmL`)
+ * clamped cleanly to physical tank capacity.
+ */
+object DteCalibrationMath {
+    fun computeFromTargetDte(
+        targetDteKm: Double,
+        baselineMileageKmL: Double,
+        tankCapacityL: Double
+    ): DteCalibrationResult {
+        val cleanCap = tankCapacityL.coerceAtLeast(1.0)
+        val cleanBaseline = baselineMileageKmL.coerceIn(5.0, 120.0)
+        val cleanTarget = targetDteKm.coerceAtLeast(0.0)
+        val rawFuel = cleanTarget / cleanBaseline
+        val clampedFuel = rawFuel.coerceIn(0.0, cleanCap)
+        return DteCalibrationResult(
+            remainingFuelL = clampedFuel,
+            baselineMileageKmL = cleanBaseline,
+            resultingDteKm = (clampedFuel * cleanBaseline).coerceAtLeast(0.0),
+            wasClampedToTank = rawFuel > cleanCap
+        )
+    }
+}
 
 @Singleton
 class FuelRepository @Inject constructor(
@@ -89,10 +122,11 @@ class FuelRepository @Inject constructor(
             (profile.remainingFuelL + cleanLitres).coerceIn(0.0, profile.fuelTankCapacityL)
         }
 
+        val updatedBaseline = computedMileage ?: profile.baselineMileageKmL
         val updatedProfile = profile.copy(
             remainingFuelL = newRemaining,
             currentOdometerKm = maxOf(profile.currentOdometerKm, cleanOdo),
-            baselineMileageKmL = computedMileage ?: profile.baselineMileageKmL,
+            baselineMileageKmL = updatedBaseline,
             veCorrectionFactor = if (applyVeCalibration && suggestedVe != null) {
                 suggestedVe
             } else {
@@ -102,14 +136,45 @@ class FuelRepository @Inject constructor(
         bikeProfileDao.update(updatedProfile)
 
         if (profile.isActive) {
-            derivedMetricsEngine.notifyRemainingFuelUpdated(newRemaining)
+            derivedMetricsEngine.notifyFuelCalibrationUpdated(newRemaining, updatedBaseline)
         }
 
         return RefuelResult(
             logId = insertedId,
             newRemainingFuelL = newRemaining,
             computedMileageKmL = computedMileage,
-            suggestedVeFactor = suggestedVe
+            suggestedVeFactor = suggestedVe,
+            estimatedDteKm = (newRemaining * updatedBaseline).coerceAtLeast(0.0)
         )
+    }
+
+    /**
+     * Calibrates remaining fuel level & baseline economy from a bike's cluster DTE readout
+     * so ongoing live consumption and future Log Refuel additions track the cluster closely.
+     */
+    suspend fun calibrateRangeFromDte(
+        bikeProfileId: String,
+        targetDteKm: Double,
+        baselineMileageKmL: Double
+    ): DteCalibrationResult? {
+        val profile = bikeProfileDao.getByIdOnce(bikeProfileId) ?: return null
+        val calibrated = DteCalibrationMath.computeFromTargetDte(
+            targetDteKm = targetDteKm,
+            baselineMileageKmL = baselineMileageKmL,
+            tankCapacityL = profile.fuelTankCapacityL
+        )
+        bikeProfileDao.update(
+            profile.copy(
+                remainingFuelL = calibrated.remainingFuelL,
+                baselineMileageKmL = calibrated.baselineMileageKmL
+            )
+        )
+        if (profile.isActive) {
+            derivedMetricsEngine.notifyFuelCalibrationUpdated(
+                newRemainingL = calibrated.remainingFuelL,
+                newBaselineKmL = calibrated.baselineMileageKmL
+            )
+        }
+        return calibrated
     }
 }

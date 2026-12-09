@@ -140,7 +140,7 @@ class SettingsViewModel @Inject constructor(
             )
             if (res != null) {
                 val msg = buildString {
-                    append("Logged ${String.format(java.util.Locale.US, "%.2f", litresAdded)} L • Tank: ${String.format(java.util.Locale.US, "%.1f", res.newRemainingFuelL)} L")
+                    append("Logged ${String.format(java.util.Locale.US, "%.2f", litresAdded)} L • Tank: ${String.format(java.util.Locale.US, "%.2f", res.newRemainingFuelL)} L • Range: ${res.estimatedDteKm.toInt()} km")
                     res.computedMileageKmL?.let {
                         append(" • Mileage: ${String.format(java.util.Locale.US, "%.1f", it)} km/L")
                     }
@@ -149,6 +149,26 @@ class SettingsViewModel @Inject constructor(
                     }
                 }
                 _statusMessage.value = msg
+            }
+        }
+    }
+
+    fun calibrateRangeDte(targetDteKm: Double, baselineMileageKmL: Double) {
+        viewModelScope.launch {
+            val profile = bikeProfileRepository.getActiveProfileOnce()
+            if (profile == null) {
+                _statusMessage.value = "Create or select a bike profile first"
+                return@launch
+            }
+            val res = fuelRepository.calibrateRangeFromDte(
+                bikeProfileId = profile.profileId,
+                targetDteKm = targetDteKm,
+                baselineMileageKmL = baselineMileageKmL
+            )
+            if (res != null) {
+                val cappedNote = if (res.wasClampedToTank) " (capped to tank max)" else ""
+                _statusMessage.value =
+                    "Range calibrated: ${res.resultingDteKm.toInt()} km DTE • Tank ${String.format(java.util.Locale.US, "%.2f", res.remainingFuelL)} L @ ${String.format(java.util.Locale.US, "%.1f", res.baselineMileageKmL)} km/L$cappedNote"
             }
         }
     }

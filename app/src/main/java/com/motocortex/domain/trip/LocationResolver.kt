@@ -4,10 +4,15 @@ import android.content.Context
 import android.location.Address
 import android.location.Geocoder
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -38,6 +43,55 @@ class LocationResolver @Inject constructor(
             false
         }
     }
+
+    /**
+     * Emits validated internet reachability immediately and whenever the active
+     * network connects, validates, or drops (so post-ride map tiles can activate
+     * automatically once Wi-Fi or mobile data reconnects after a ride).
+     */
+    fun observeInternetAvailability(): Flow<Boolean> = callbackFlow {
+        trySend(isInternetAvailable())
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null) {
+            close()
+            return@callbackFlow
+        }
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                trySend(isInternetAvailable())
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                val online = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                trySend(online || isInternetAvailable())
+            }
+
+            override fun onLost(network: Network) {
+                trySend(isInternetAvailable())
+            }
+
+            override fun onUnavailable() {
+                trySend(false)
+            }
+        }
+
+        try {
+            cm.registerDefaultNetworkCallback(callback)
+        } catch (_: Exception) {
+            trySend(isInternetAvailable())
+            close()
+            return@callbackFlow
+        }
+
+        awaitClose {
+            try {
+                cm.unregisterNetworkCallback(callback)
+            } catch (_: Exception) {
+            }
+        }
+    }.distinctUntilChanged()
 
     suspend fun resolvePlaceName(lat: Double?, lon: Double?): String? {
         if (lat == null || lon == null) return null

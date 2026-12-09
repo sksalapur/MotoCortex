@@ -1,6 +1,8 @@
 package com.motocortex.feature.settings
 
 import android.app.Application
+import android.database.sqlite.SQLiteDatabase
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -136,5 +138,73 @@ class DataBackupManagerTest {
         assertEquals(5, parsed["count"])
         assertEquals(1700000000000L, parsed["ts"])
         assertEquals(setOf("ronin", "obd"), parsed["tags"])
+    }
+
+    @Test
+    fun `backup manifest includes DTE range calibration and route viewer mode attributes`() {
+        val tempRoot = Files.createTempDirectory("motocortex_dte_backup_test").toFile()
+        try {
+            val dbDir = File(tempRoot, "databases").apply { mkdirs() }
+            val prefsDir = File(tempRoot, "shared_prefs").apply { mkdirs() }
+            val dbFile = File(dbDir, "motocortex.db")
+
+            val db = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+            db.execSQL(
+                """
+                CREATE TABLE bike_profiles (
+                    profileId TEXT PRIMARY KEY,
+                    bikeName TEXT,
+                    fuelTankCapacityL REAL,
+                    remainingFuelL REAL,
+                    baselineMileageKmL REAL,
+                    veCorrectionFactor REAL,
+                    currentOdometerKm REAL,
+                    isActive INTEGER
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE TABLE trip_summaries (tripId TEXT PRIMARY KEY)")
+            db.execSQL("CREATE TABLE telemetry_samples (id INTEGER PRIMARY KEY)")
+            db.execSQL("CREATE TABLE fuel_logs (id INTEGER PRIMARY KEY)")
+            db.execSQL(
+                "INSERT INTO bike_profiles VALUES ('p1', 'TVS Ronin 225', 14.0, 0.75, 40.0, 1.0, 17320.0, 1)"
+            )
+            db.execSQL("INSERT INTO fuel_logs VALUES (1)")
+            db.close()
+
+            File(prefsDir, "cockpit_prefs.xml").writeText(
+                """
+                <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+                <map>
+                    <string name="route_map_mode">osm_map</string>
+                </map>
+                """.trimIndent()
+            )
+
+            val outZip = File(tempRoot, "dte_backup.zip")
+            DataBackupManager.createFullBackupArchive(
+                dbDir = dbDir,
+                dbName = "motocortex.db",
+                sharedPrefsDir = prefsDir,
+                outputZipFile = outZip,
+                appVersion = "2.0"
+            )
+
+            ZipFile(outZip).use { zf ->
+                val manifestEntry = zf.getEntry("backup_manifest.json")!!
+                val manifestJson = zf.getInputStream(manifestEntry).bufferedReader().use { it.readText() }
+                val root = JSONObject(manifestJson)
+                assertTrue(root.getBoolean("includesDteCalibration"))
+                assertTrue(root.getBoolean("includesRouteViewerPreference"))
+                assertEquals("osm_map", root.getString("routeMapMode"))
+                assertEquals(1, root.getInt("fuelLogCount"))
+                val cal = root.getJSONObject("activeFuelCalibration")
+                assertEquals(0.75, cal.getDouble("remainingFuelL"), 1e-6)
+                assertEquals(40.0, cal.getDouble("baselineMileageKmL"), 1e-6)
+                assertEquals(30, cal.getInt("estimatedDteKm"))
+            }
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 }

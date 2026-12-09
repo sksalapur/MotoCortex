@@ -228,4 +228,26 @@ object MotoIcons {
             }
         }.build()
     }
+
+    val Expand: ImageVector by lazy {
+        ImageVector.Builder("Expand", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(15f, 4f)
+                lineTo(20f, 4f)
+                lineTo(20f, 9f)
+                moveTo(20f, 4f)
+                lineTo(14f, 10f)
+                moveTo(9f, 20f)
+                lineTo(4f, 20f)
+                lineTo(4f, 15f)
+                moveTo(4f, 20f)
+                lineTo(10f, 14f)
+            }
+        }.build()
+    }
 }

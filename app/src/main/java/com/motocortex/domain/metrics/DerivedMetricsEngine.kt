@@ -279,10 +279,31 @@ class DerivedMetricsEngine @Inject constructor(
      */
     fun notifyRemainingFuelUpdated(newRemainingL: Double) {
         fuelCalculator.setRemainingFuel(newRemainingL)
-        lastPersistedFuelL = fuelCalculator.currentSnapshot.remainingFuelL
+        val updatedFuel = fuelCalculator.currentSnapshot.remainingFuelL
+        lastPersistedFuelL = updatedFuel
+        val baselineDte = (fuelCalculator.currentSnapshot.dteKm ?: 0.0).coerceAtLeast(0.0)
         _derivedMetrics.value = _derivedMetrics.value.copy(
-            remainingFuelL = fuelCalculator.currentSnapshot.remainingFuelL,
-            dteKm = fuelCalculator.currentSnapshot.dteKm
+            remainingFuelL = updatedFuel,
+            dteKm = fuelCalculator.currentSnapshot.dteKm,
+            storedRemainingFuelL = updatedFuel,
+            storedDteKm = baselineDte
+        )
+    }
+
+    /**
+     * Syncs manual Range / DTE calibration (`remainingFuelL` + `baselineMileageKmL`) immediately
+     * across both live connected calculations and stored disconnected indicators.
+     */
+    fun notifyFuelCalibrationUpdated(newRemainingL: Double, newBaselineKmL: Double) {
+        fuelCalculator.calibrateFuelAndBaseline(newRemainingL, newBaselineKmL)
+        val updatedFuel = fuelCalculator.currentSnapshot.remainingFuelL
+        lastPersistedFuelL = updatedFuel
+        val storedDte = (updatedFuel * newBaselineKmL).coerceAtLeast(0.0)
+        _derivedMetrics.value = _derivedMetrics.value.copy(
+            remainingFuelL = updatedFuel,
+            dteKm = fuelCalculator.currentSnapshot.dteKm,
+            storedRemainingFuelL = updatedFuel,
+            storedDteKm = storedDte
         )
     }
 
