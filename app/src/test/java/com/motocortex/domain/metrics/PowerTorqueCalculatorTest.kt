@@ -66,6 +66,26 @@ class PowerTorqueCalculatorTest {
     }
 
     @Test
+    fun `bounds lagging high-load MAF spikes so Ronin peak torque stays realistic around 19_9 Nm`() {
+        val pwrCalc = PowerTorqueCalculator(smoothingAlpha = 0.3)
+        // Simulate asynchronous 5 Hz OBD polling where 0110 MAF stays at 3.03 L/h at 3920 RPM & 86.3% load
+        var latest = PowerTorqueSnapshot()
+        repeat(10) {
+            latest = pwrCalc.update(
+                fuelFlowLhr = 3.03,
+                rpm = 3920.0,
+                engineLoadPct = 86.3,
+                displacementCc = 225.9
+            )
+        }
+        assertTrue(
+            "Expected ~18.5..20.5 Nm instead of >22 Nm spike, got ${latest.torqueNm}",
+            latest.torqueNm in 18.5..20.5
+        )
+        assertTrue("Expected ~7.5..8.8 kW at 3920 RPM, got ${latest.powerKw}", latest.powerKw in 7.5..8.8)
+    }
+
+    @Test
     fun `returns zeroes when engine is off`() {
         val calc = PowerTorqueCalculator()
         calc.update(fuelFlowLhr = 2.0, rpm = 4000.0, engineLoadPct = 60.0)

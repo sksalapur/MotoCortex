@@ -23,6 +23,105 @@ enum class RouteMapPreference(val id: String) {
     }
 }
 
+/**
+ * User-selectable telemetry attributes surfaced on the Android Auto launcher app
+ * (`MotoCortexCarAppService`) and the compact Home/Split-Screen widget (`MotoCortexCarWidget`).
+ */
+enum class TelemetrySurfaceMetric(
+    val id: String,
+    val shortLabel: String,
+    val widgetLabel: String
+) {
+    SPEED("speed", "Speed", "SPEED"),
+    RPM_GEAR("rpm_gear", "RPM & Gear", "RPM / GEAR"),
+    COOLANT("coolant", "Coolant Temp", "ENGINE TEMP"),
+    POWER_TORQUE("power_torque", "Power & Torque", "OUTPUT"),
+    ECONOMY("economy", "Mileage (km/L)", "ECONOMY"),
+    DTE_FUEL("dte_fuel", "Range & Fuel", "DTE / FUEL"),
+    BATTERY("battery", "Battery Voltage", "BATTERY"),
+    LEAN_PEAKS("lean_peaks", "Lean & G-Force", "MAX LEAN"),
+    DTC_HEALTH("dtc_health", "ECU / DTC", "ECU HEALTH"),
+    TRIP_STATUS("trip_status", "Trip Logger", "TRIP");
+
+    companion object {
+        fun fromId(id: String?): TelemetrySurfaceMetric? =
+            entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) }
+    }
+}
+
+/**
+ * Pure Kotlin selection rules & serialization for Android Auto + Widget attributes:
+ * - At least 1 metric remains enabled on each surface.
+ * - Widget attributes stay a subset of the Auto-enabled attributes (up to [MAX_WIDGET_METRICS]).
+ */
+object TelemetrySurfaceSelectionMath {
+    const val MAX_WIDGET_METRICS = 4
+
+    val DEFAULT_AUTO_METRICS: List<TelemetrySurfaceMetric> = TelemetrySurfaceMetric.entries.toList()
+    val DEFAULT_WIDGET_METRICS: List<TelemetrySurfaceMetric> = listOf(
+        TelemetrySurfaceMetric.DTE_FUEL,
+        TelemetrySurfaceMetric.ECONOMY,
+        TelemetrySurfaceMetric.COOLANT,
+        TelemetrySurfaceMetric.LEAN_PEAKS
+    )
+
+    fun serialize(metrics: List<TelemetrySurfaceMetric>): String =
+        orderedUnique(metrics).joinToString(",") { it.id }
+
+    fun parse(
+        raw: String?,
+        fallback: List<TelemetrySurfaceMetric>,
+        maxCount: Int = TelemetrySurfaceMetric.entries.size
+    ): List<TelemetrySurfaceMetric> {
+        if (raw.isNullOrBlank()) return orderedUnique(fallback).take(maxCount)
+        val parsed = raw.split(",").mapNotNull { TelemetrySurfaceMetric.fromId(it) }
+        val normalized = orderedUnique(parsed).take(maxCount)
+        return if (normalized.isEmpty()) orderedUnique(fallback).take(maxCount) else normalized
+    }
+
+    fun toggleAutoMetric(
+        currentAuto: List<TelemetrySurfaceMetric>,
+        currentWidget: List<TelemetrySurfaceMetric>,
+        target: TelemetrySurfaceMetric
+    ): Pair<List<TelemetrySurfaceMetric>, List<TelemetrySurfaceMetric>> {
+        val nextAuto = if (target in currentAuto) {
+            if (currentAuto.size <= 1) return currentAuto to currentWidget
+            currentAuto.filterNot { it == target }
+        } else {
+            orderedUnique(currentAuto + target)
+        }
+        val filteredWidget = orderedUnique(currentWidget.filter { it in nextAuto })
+            .take(MAX_WIDGET_METRICS)
+        val nextWidget = if (filteredWidget.isNotEmpty()) {
+            filteredWidget
+        } else {
+            listOf(nextAuto.first())
+        }
+        return nextAuto to nextWidget
+    }
+
+    fun toggleWidgetMetric(
+        currentAuto: List<TelemetrySurfaceMetric>,
+        currentWidget: List<TelemetrySurfaceMetric>,
+        target: TelemetrySurfaceMetric
+    ): Pair<List<TelemetrySurfaceMetric>, Boolean> {
+        if (target !in currentAuto) return currentWidget to false
+        if (target in currentWidget) {
+            if (currentWidget.size <= 1) return currentWidget to false
+            return orderedUnique(currentWidget.filterNot { it == target }) to true
+        }
+        if (currentWidget.size >= MAX_WIDGET_METRICS) {
+            return currentWidget to false
+        }
+        return orderedUnique(currentWidget + target) to true
+    }
+
+    fun orderedUnique(items: List<TelemetrySurfaceMetric>): List<TelemetrySurfaceMetric> {
+        val set = items.toSet()
+        return TelemetrySurfaceMetric.entries.filter { it in set }
+    }
+}
+
 @androidx.compose.runtime.Immutable
 data class CockpitUiConfig(
     val hudLayout: HudLayout = HudLayout.NEO,
@@ -34,7 +133,9 @@ data class CockpitUiConfig(
     val externalImuEnabled: Boolean = false,
     val externalImuPort: Int = 49155,
     val liquidGlassMode: LiquidGlassMode = LiquidGlassMode.FULL,
-    val routeMapPreference: RouteMapPreference = RouteMapPreference.AUTO
+    val routeMapPreference: RouteMapPreference = RouteMapPreference.AUTO,
+    val autoAppMetrics: List<TelemetrySurfaceMetric> = TelemetrySurfaceSelectionMath.DEFAULT_AUTO_METRICS,
+    val widgetMetrics: List<TelemetrySurfaceMetric> = TelemetrySurfaceSelectionMath.DEFAULT_WIDGET_METRICS
 )
 
 /**
@@ -56,6 +157,8 @@ class CockpitPreferences @Inject constructor(
         private const val KEY_EXTERNAL_IMU = "external_imu_enabled"
         private const val KEY_LIQUID_GLASS = "liquid_glass_mode"
         private const val KEY_ROUTE_MAP_MODE = "route_map_mode"
+        private const val KEY_AUTO_METRICS = "auto_app_metrics"
+        private const val KEY_WIDGET_METRICS = "widget_metrics"
     }
 
     private val prefs: SharedPreferences =
@@ -79,7 +182,23 @@ class CockpitPreferences @Inject constructor(
             ) ?: LiquidGlassMode.FULL,
             routeMapPreference = RouteMapPreference.fromId(
                 prefs.getString(KEY_ROUTE_MAP_MODE, RouteMapPreference.AUTO.id)
-            ) ?: RouteMapPreference.AUTO
+            ) ?: RouteMapPreference.AUTO,
+            autoAppMetrics = TelemetrySurfaceSelectionMath.parse(
+                raw = prefs.getString(KEY_AUTO_METRICS, null),
+                fallback = TelemetrySurfaceSelectionMath.DEFAULT_AUTO_METRICS
+            ),
+            widgetMetrics = run {
+                val parsedAuto = TelemetrySurfaceSelectionMath.parse(
+                    raw = prefs.getString(KEY_AUTO_METRICS, null),
+                    fallback = TelemetrySurfaceSelectionMath.DEFAULT_AUTO_METRICS
+                )
+                val parsedWidget = TelemetrySurfaceSelectionMath.parse(
+                    raw = prefs.getString(KEY_WIDGET_METRICS, null),
+                    fallback = TelemetrySurfaceSelectionMath.DEFAULT_WIDGET_METRICS,
+                    maxCount = TelemetrySurfaceSelectionMath.MAX_WIDGET_METRICS
+                ).filter { it in parsedAuto }
+                if (parsedWidget.isNotEmpty()) parsedWidget else listOf(parsedAuto.first())
+            }
         )
     }
 
@@ -126,6 +245,45 @@ class CockpitPreferences @Inject constructor(
     fun setRouteMapPreference(mode: RouteMapPreference) {
         prefs.edit().putString(KEY_ROUTE_MAP_MODE, mode.id).apply()
         _config.value = _config.value.copy(routeMapPreference = mode)
+    }
+
+    fun toggleAutoSurfaceMetric(metric: TelemetrySurfaceMetric) {
+        val current = _config.value
+        val (nextAuto, nextWidget) = TelemetrySurfaceSelectionMath.toggleAutoMetric(
+            currentAuto = current.autoAppMetrics,
+            currentWidget = current.widgetMetrics,
+            target = metric
+        )
+        prefs.edit()
+            .putString(KEY_AUTO_METRICS, TelemetrySurfaceSelectionMath.serialize(nextAuto))
+            .putString(KEY_WIDGET_METRICS, TelemetrySurfaceSelectionMath.serialize(nextWidget))
+            .apply()
+        _config.value = current.copy(autoAppMetrics = nextAuto, widgetMetrics = nextWidget)
+    }
+
+    fun toggleWidgetSurfaceMetric(metric: TelemetrySurfaceMetric): Boolean {
+        val current = _config.value
+        val (nextWidget, changed) = TelemetrySurfaceSelectionMath.toggleWidgetMetric(
+            currentAuto = current.autoAppMetrics,
+            currentWidget = current.widgetMetrics,
+            target = metric
+        )
+        if (!changed) return false
+        prefs.edit()
+            .putString(KEY_WIDGET_METRICS, TelemetrySurfaceSelectionMath.serialize(nextWidget))
+            .apply()
+        _config.value = current.copy(widgetMetrics = nextWidget)
+        return true
+    }
+
+    fun resetAutoAndWidgetMetrics() {
+        val defaultAuto = TelemetrySurfaceSelectionMath.DEFAULT_AUTO_METRICS
+        val defaultWidget = TelemetrySurfaceSelectionMath.DEFAULT_WIDGET_METRICS
+        prefs.edit()
+            .putString(KEY_AUTO_METRICS, TelemetrySurfaceSelectionMath.serialize(defaultAuto))
+            .putString(KEY_WIDGET_METRICS, TelemetrySurfaceSelectionMath.serialize(defaultWidget))
+            .apply()
+        _config.value = _config.value.copy(autoAppMetrics = defaultAuto, widgetMetrics = defaultWidget)
     }
 
     /** Reloads config from disk after a backup restore commits new SharedPreferences values. */

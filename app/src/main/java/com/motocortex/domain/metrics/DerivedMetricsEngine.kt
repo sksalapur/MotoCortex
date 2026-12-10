@@ -175,7 +175,8 @@ class DerivedMetricsEngine @Inject constructor(
                 val powerTorque = powerTorqueCalculator.update(
                     fuelFlowLhr = fuelSnapshot.fuelFlowLhr,
                     rpm = telemetry.rpm,
-                    engineLoadPct = telemetry.engineLoadPct
+                    engineLoadPct = telemetry.engineLoadPct,
+                    displacementCc = profile?.displacementCc ?: 225.9
                 )
 
                 // 3. Battery health

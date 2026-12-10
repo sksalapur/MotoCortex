@@ -261,14 +261,17 @@ object DataBackupManager {
         } catch (_: Exception) {
             null
         }
-        val cockpitMapMode = try {
+        val cockpitPrefsMap = try {
             val cockpitXml = prefFiles.firstOrNull { it.name == "cockpit_prefs.xml" }
             if (cockpitXml != null) {
-                FileInputStream(cockpitXml).use { parseSharedPrefsXmlToMap(it)["route_map_mode"] as? String }
+                FileInputStream(cockpitXml).use { parseSharedPrefsXmlToMap(it) }
             } else null
         } catch (_: Exception) {
             null
         }
+        val cockpitMapMode = cockpitPrefsMap?.get("route_map_mode") as? String
+        val autoMetricsPref = cockpitPrefsMap?.get("auto_app_metrics") as? String
+        val widgetMetricsPref = cockpitPrefsMap?.get("widget_metrics") as? String
 
         val manifestJson = JSONObject().apply {
             put("format", "motocortex-backup-v2")
@@ -278,6 +281,7 @@ object DataBackupManager {
             put("includesDteCalibration", true)
             put("includesFuelLogs", true)
             put("includesRouteViewerPreference", true)
+            put("includesAutoWidgetPreferences", true)
             put(
                 "schemaFeatures",
                 JSONArray(
@@ -290,6 +294,8 @@ object DataBackupManager {
                         "mount_imu",
                         "hud_visuals",
                         "route_map_preference",
+                        "auto_app_metrics",
+                        "widget_metrics",
                         "service_records",
                         "performance_runs",
                         "dtc_history"
@@ -298,6 +304,12 @@ object DataBackupManager {
             )
             if (cockpitMapMode != null) {
                 put("routeMapMode", cockpitMapMode)
+            }
+            if (autoMetricsPref != null) {
+                put("autoAppMetrics", autoMetricsPref)
+            }
+            if (widgetMetricsPref != null) {
+                put("widgetMetrics", widgetMetricsPref)
             }
             if (dbInspection != null) {
                 put("profileCount", dbInspection.profileCount)

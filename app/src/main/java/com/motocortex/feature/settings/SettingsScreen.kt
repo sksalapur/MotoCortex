@@ -78,6 +78,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.motocortex.core.bluetooth.ConnectionState
 import androidx.compose.foundation.layout.PaddingValues
+import com.motocortex.data.preferences.TelemetrySurfaceMetric
+import com.motocortex.data.preferences.TelemetrySurfaceSelectionMath
 import com.motocortex.ui.components.CockpitCard
 import com.motocortex.ui.components.CockpitPageHeader
 import com.motocortex.ui.components.CockpitPillButton
@@ -131,6 +133,7 @@ fun SettingsScreen(
     var showTpsWizard by remember { mutableStateOf(false) }
     var showDteCalibrationDialog by remember { mutableStateOf(false) }
     var showRefuelDialog by remember { mutableStateOf(false) }
+    var showAutoWidgetSheet by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
 
@@ -285,6 +288,26 @@ fun SettingsScreen(
                         SettingsToggleRow("G-Force & Max Lean Pod", uiConfig.showGForcePod, viewModel::setShowGForcePod)
                         SettingsToggleRow("RIDE Mode (Simplify >30 km/h)", uiConfig.rideModeEnabled, viewModel::setRideModeEnabled)
                         SettingsToggleRow("Power Unit in kW (off = HP)", uiConfig.powerUnitKw, viewModel::setPowerUnitKw)
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    CockpitCard(modifier = Modifier.fillMaxWidth()) {
+                        SubGroupLabel("Android Auto & Home Widget")
+                        Text(
+                            text = "Auto App: ${uiConfig.autoAppMetrics.size}/10 attributes · Home/Split Widget: ${uiConfig.widgetMetrics.size}/${TelemetrySurfaceSelectionMath.MAX_WIDGET_METRICS} tiles.",
+                            color = colors.subInk,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        CockpitPillButton(
+                            text = "Configure Auto & Widget Fields",
+                            icon = MotoIcons.TripsRoute,
+                            accent = colors.accent,
+                            selected = true,
+                            onClick = { showAutoWidgetSheet = true },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -534,6 +557,13 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CockpitPillButton(
+                            text = "Auto & Widget Attributes (${uiConfig.widgetMetrics.size} tiles)",
+                            icon = MotoIcons.HudGauge,
+                            onClick = { showAutoWidgetSheet = true },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -545,7 +575,7 @@ fun SettingsScreen(
                     )
                     CockpitCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "Packages all bike profiles, Range/DTE & fuel calibration, gear ratios, TPS bounds, Mount IMU calibration, HUD visuals & route viewer mode, trips, GPS traces, fuel logs, service logs, and performance runs into a single .zip in Downloads.",
+                            text = "Packages all bike profiles, Range/DTE & fuel calibration, Android Auto & Widget attribute selections, gear ratios, TPS bounds, Mount IMU calibration, HUD visuals & route viewer mode, trips, GPS traces, fuel logs, service logs, and performance runs into a single .zip in Downloads.",
                             color = colors.subInk,
                             fontSize = 12.sp,
                             lineHeight = 18.sp
@@ -680,6 +710,17 @@ fun SettingsScreen(
                 viewModel.calibrateRangeDte(targetDteKm, baselineKmL)
                 showDteCalibrationDialog = false
             }
+        )
+    }
+
+    if (showAutoWidgetSheet) {
+        AutoWidgetAttributesDialog(
+            selectedAutoMetrics = uiConfig.autoAppMetrics,
+            selectedWidgetMetrics = uiConfig.widgetMetrics,
+            onToggleAuto = { viewModel.toggleAutoSurfaceMetric(it) },
+            onToggleWidget = { viewModel.toggleWidgetSurfaceMetric(it) },
+            onReset = { viewModel.resetAutoAndWidgetMetrics() },
+            onDismiss = { showAutoWidgetSheet = false }
         )
     }
 
@@ -919,6 +960,117 @@ private fun TpsCalibrationDialog(
             }
         }
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AutoWidgetAttributesDialog(
+    selectedAutoMetrics: List<TelemetrySurfaceMetric>,
+    selectedWidgetMetrics: List<TelemetrySurfaceMetric>,
+    onToggleAuto: (TelemetrySurfaceMetric) -> Unit,
+    onToggleWidget: (TelemetrySurfaceMetric) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalCockpitColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.Transparent,
+        dragHandle = null
+    ) {
+        LiquidGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            cornerRadius = 24.dp,
+            borderColor = colors.accent.copy(alpha = 0.5f),
+            tintColor = colors.accent,
+            backdropBlur = true,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = "Android Auto & Widget Fields",
+                    color = colors.ink,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Choose what appears when you tap MotoCortex in Android Auto, and pick up to ${TelemetrySurfaceSelectionMath.MAX_WIDGET_METRICS} of those for your Home / Split-Screen widget beside Maps.",
+                    color = colors.subInk,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                SubGroupLabel("1. Android Auto App (${selectedAutoMetrics.size}/${TelemetrySurfaceMetric.entries.size})")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TelemetrySurfaceMetric.entries.forEach { metric ->
+                        val active = metric in selectedAutoMetrics
+                        CockpitPillButton(
+                            text = metric.shortLabel,
+                            selected = active,
+                            onClick = { onToggleAuto(metric) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                SubGroupLabel("2. Home / Split Widget (${selectedWidgetMetrics.size}/${TelemetrySurfaceSelectionMath.MAX_WIDGET_METRICS} max)")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    selectedAutoMetrics.forEach { metric ->
+                        val active = metric in selectedWidgetMetrics
+                        CockpitPillButton(
+                            text = metric.shortLabel,
+                            accent = colors.secondary,
+                            selected = active,
+                            onClick = { onToggleWidget(metric) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Surface(
+                    color = colors.surfaceVariant.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.75.dp, colors.accent.copy(alpha = 0.3f))
+                ) {
+                    Text(
+                        text = "Android Auto tip: On the phone connected to your head unit, open Android Auto settings → tap Version 10 times → Developer settings → enable Unknown sources so MotoCortex appears in the car app drawer.",
+                        color = colors.subInk,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TextButton(onClick = onReset, modifier = Modifier.weight(1f)) {
+                        Text("Reset", color = colors.warn, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1.4f),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.canvas),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Done", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

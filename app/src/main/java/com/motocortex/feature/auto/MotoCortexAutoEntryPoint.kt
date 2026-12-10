@@ -3,6 +3,7 @@ package com.motocortex.feature.auto
 import com.motocortex.core.bluetooth.Elm327Service
 import com.motocortex.data.local.dao.BikeProfileDao
 import com.motocortex.data.local.dao.DtcHistoryDao
+import com.motocortex.data.preferences.CockpitPreferences
 import com.motocortex.domain.metrics.DerivedMetricsEngine
 import com.motocortex.domain.trip.SensorFusionManager
 import com.motocortex.domain.trip.TripManager
@@ -19,4 +20,5 @@ interface MotoCortexAutoEntryPoint {
     fun tripManager(): TripManager
     fun dtcHistoryDao(): DtcHistoryDao
     fun bikeProfileDao(): BikeProfileDao
+    fun cockpitPreferences(): CockpitPreferences
 }

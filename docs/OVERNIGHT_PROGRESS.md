@@ -223,3 +223,18 @@ All 4 phases of the MotoCortex v2 overhaul are implemented, unit-tested (38/38 p
   - [x] Android Lint (`./gradlew lintDebug`): **0 errors**, 42 warnings (cleaned all `ModifierParameter` and `UseKtx`/`commit` warnings in edited files).
   - [x] Debug & R8 Release Builds (`./gradlew assembleDebug assembleRelease`): `BUILD SUCCESSFUL` (`app-debug.apk` **17,509,913 bytes**, `app-release-unsigned.apk` **3,525,729 bytes**).
   - [x] Redmi (`7dx4jr7x7tv4delb`) deploy + live visual inspection: verified `route_preview_osm.png`, `route_expanded_live_osm.png`, `route_zoomed_trace_v2.png`, `settings_bike_cal.png`, and `settings_dte_dialog.png` with zero crashes.
+
+---
+
+## Torque Calibration, Customizable Android Auto & Widget Attributes (`revamp/v2-autonomous`)
+
+- [x] **High-Load Torque Estimation Fix (`PowerTorqueCalculator.kt`, `DerivedMetricsEngine.kt`, `PowerTorqueCalculatorTest.kt`):**
+  - [x] Bound asynchronous slow-tier OBD MAF/fuel-flow spikes against physical naturally aspirated 90% VE airflow ceiling for active `displacementCc`, and applied a smooth `>65%` load rich-mixture taper (`HIGH_LOAD_ENRICHMENT_TAPER = 0.06`), reducing Ronin peak pull over-estimation from `22.1 Nm` to `~20.0 Nm` (stock `19.93 Nm`) while keeping Speed-Density & part-load curves intact.
+- [x] **Customizable Android Auto & Home/Split-Screen Widget Attributes (`CockpitPreferences.kt`, `TelemetrySurfaceFormatter.kt`, `MotoCortexCarWidget.kt`, `MotoCortexCarAppService.kt`, `MotoCortexAutoEntryPoint.kt`, `SettingsScreen.kt`, `SettingsViewModel.kt`, `DataBackupManager.kt`):**
+  - [x] Added `TelemetrySurfaceMetric` (10 metrics) and `TelemetrySurfaceSelectionMath` (`auto_app_metrics` multi-select + subset `widget_metrics` 1–4 tiles) stored in `cockpit_prefs.xml`, packaged in ZIP backups & `backup_manifest.json` (`includesAutoWidgetPreferences`), and backed by `TelemetrySurfaceConfigAndFormatterTest`.
+  - [x] Added `AutoWidgetAttributesDialog` under **Visuals & HUD** and **Garage & Chrono**, wired instant `WidgetUpdateBridge.triggerImmediateUpdate()`, updated `MotoCortexCarAppService` (`PaneTemplate` + `GridTemplate`) & `MotoCortexCarWidget` (`MotoCortex Telemetry`) cleanly, and installed onto OnePlus (`65cf97f4`).
+- [x] **Verified Post-Final Code Edit Checks & Push:**
+  - [x] Unit Tests (`./gradlew testDebugUnitTest --rerun-tasks`): **95/95 passing across 23 suites** (`0` failures, `0` skipped).
+  - [x] Android Lint (`./gradlew lintDebug`): **0 errors**, 45 warnings (0 in new Auto/Torque/Formatter files).
+  - [x] Debug & R8 Release Builds (`./gradlew assembleDebug assembleRelease`): `BUILD SUCCESSFUL` (`app-debug.apk` **17,542,701 bytes**, `app-release-unsigned.apk` **3,542,141 bytes**).
+  - [x] Installed `app-debug.apk` onto OnePlus `65cf97f4` (`Success`, verified `MotoCortexCarAppService` + `MotoCortexCarWidgetReceiver` registered; device lockscreen `isKeyguardShowing=true` precluded on-device UI screenshot capture).

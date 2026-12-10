@@ -2,6 +2,7 @@ package com.motocortex.feature.auto
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -16,7 +17,6 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -31,11 +31,11 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.motocortex.MainActivity
 import com.motocortex.core.bluetooth.ConnectionState
-import com.motocortex.data.local.dao.BikeProfileDao
-import com.motocortex.data.local.dao.DtcHistoryDao
+import com.motocortex.core.bluetooth.Elm327Service
+import com.motocortex.data.preferences.CockpitPreferences
+import com.motocortex.data.preferences.TelemetrySurfaceSelectionMath
 import com.motocortex.domain.metrics.DerivedMetricsEngine
 import com.motocortex.domain.trip.SensorFusionManager
-import com.motocortex.core.bluetooth.Elm327Service
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -47,8 +47,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Jetpack Glance split-screen / launcher widget displaying key ride telemetry:
- * DTE, Fuel Economy (km/L), Engine Temp + Warm-up status, Gear, Max Lean Today, and DTC Health.
+ * Jetpack Glance Home / Split-Screen car & handlebar widget displaying user-selected
+ * telemetry attributes alongside navigation/maps apps.
  */
 class MotoCortexCarWidget : GlanceAppWidget() {
 
@@ -63,30 +63,28 @@ class MotoCortexCarWidget : GlanceAppWidget() {
         val telemetry = entry.elm327Service().telemetryState.value
         val derived = entry.derivedMetricsEngine().derivedMetrics.value
         val peaks = entry.sensorFusionManager().dailyPeaks.value
+        val trip = entry.tripManager().tripState.value
         val storedProfile = entry.bikeProfileDao().getActiveOnce()
         val activeDtcCount = entry.dtcHistoryDao().getActiveOnce().size
+        val uiConfig = entry.cockpitPreferences().config.value
 
-        val dteValue = when {
-            isOnline && derived.dteKm != null -> "%.0f km".format(derived.dteKm)
-            derived.storedDteKm != null -> "%.0f km est".format(derived.storedDteKm)
-            storedProfile != null && storedProfile.baselineMileageKmL > 0.0 ->
-                "%.0f km est".format(storedProfile.remainingFuelL * storedProfile.baselineMileageKmL)
-            else -> "-- km"
-        }
-        val economyValue = if (isOnline && derived.rollingKmL != null) {
-            "%.1f km/L".format(derived.rollingKmL)
-        } else {
-            "-- km/L"
-        }
-        val coolantValue = if (isOnline && telemetry.coolantTempC != null) {
-            "${telemetry.coolantTempC.toInt()}°C"
-        } else {
-            "--°C"
-        }
-        val isWarmUp = isOnline && derived.isColdEngine
-        val gearText = if (isOnline) "G${derived.currentGear.displayText()}" else "--"
+        val selectedMetrics = uiConfig.widgetMetrics
+            .ifEmpty { TelemetrySurfaceSelectionMath.DEFAULT_WIDGET_METRICS }
+            .take(TelemetrySurfaceSelectionMath.MAX_WIDGET_METRICS)
+
+        val items = TelemetrySurfaceFormatter.formatAll(
+            metrics = selectedMetrics,
+            connectionState = conn,
+            telemetry = telemetry,
+            derived = derived,
+            peaks = peaks,
+            tripState = trip,
+            storedProfile = storedProfile,
+            activeDtcCount = activeDtcCount,
+            powerUnitKw = uiConfig.powerUnitKw
+        )
+
         val speedText = if (isOnline && telemetry.speedKmh != null) "${telemetry.speedKmh.toInt()} km/h" else "--"
-        val leanText = "L %.0f° · R %.0f°".format(peaks.maxLeftLeanDeg, peaks.maxRightLeanDeg)
         val dtcLabel = if (activeDtcCount > 0) "$activeDtcCount ACTIVE DTC" else "ECU OK"
 
         provideContent {
@@ -98,6 +96,14 @@ class MotoCortexCarWidget : GlanceAppWidget() {
             val red = Color(0xFFFF3D57)
             val ink = Color(0xFFF3F6FA)
             val subInk = Color(0xFF9AA5B4)
+
+            fun toneColor(tone: SurfaceAccentTone): Color = when (tone) {
+                SurfaceAccentTone.CYAN -> accent
+                SurfaceAccentTone.GREEN -> green
+                SurfaceAccentTone.AMBER -> amber
+                SurfaceAccentTone.RED -> red
+                SurfaceAccentTone.MUTED -> subInk
+            }
 
             Column(
                 modifier = GlanceModifier
@@ -141,46 +147,39 @@ class MotoCortexCarWidget : GlanceAppWidget() {
 
                 Spacer(modifier = GlanceModifier.height(6.dp))
 
-                Row(modifier = GlanceModifier.fillMaxWidth()) {
-                    WidgetTile(
-                        label = "DTE / ECONOMY",
-                        value = dteValue,
-                        sub = economyValue,
-                        accentColor = accent,
-                        cardBg = cardBg,
-                        ink = ink,
-                        subInk = subInk,
-                        modifier = GlanceModifier.defaultWeight()
-                    )
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    WidgetTile(
-                        label = "ENGINE TEMP",
-                        value = coolantValue,
-                        sub = if (isWarmUp) "WARM-UP (<60°C)" else "Gear $gearText",
-                        accentColor = if (isWarmUp) amber else green,
-                        cardBg = cardBg,
-                        ink = ink,
-                        subInk = subInk,
-                        modifier = GlanceModifier.defaultWeight()
-                    )
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    WidgetTile(
-                        label = "MAX LEAN TODAY",
-                        value = leanText,
-                        sub = "Peak %.2fg".format(maxOf(peaks.peakBrakingG, peaks.peakLateralG)),
-                        accentColor = accent,
-                        cardBg = cardBg,
-                        ink = ink,
-                        subInk = subInk,
-                        modifier = GlanceModifier.defaultWeight()
-                    )
+                val rows = items.chunked(2)
+                rows.forEachIndexed { rowIdx, rowItems ->
+                    if (rowIdx > 0) {
+                        Spacer(modifier = GlanceModifier.height(6.dp))
+                    }
+                    Row(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .defaultWeight()
+                    ) {
+                        rowItems.forEachIndexed { colIdx, item ->
+                            if (colIdx > 0) {
+                                Spacer(modifier = GlanceModifier.width(6.dp))
+                            }
+                            WidgetTile(
+                                label = item.widgetLabel,
+                                value = item.primaryValue,
+                                sub = item.secondarySubtitle,
+                                accentColor = toneColor(item.tone),
+                                cardBg = cardBg,
+                                ink = ink,
+                                subInk = subInk,
+                                modifier = GlanceModifier.defaultWeight()
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-@androidx.compose.runtime.Composable
+@Composable
 private fun WidgetTile(
     label: String,
     value: String,
@@ -193,12 +192,14 @@ private fun WidgetTile(
 ) {
     Column(
         modifier = modifier
+            .fillMaxSize()
             .background(cardBg)
             .cornerRadius(10.dp)
             .padding(8.dp)
     ) {
         Text(
             text = label,
+            maxLines = 1,
             style = TextStyle(
                 color = ColorProvider(subInk),
                 fontSize = 9.sp,
@@ -208,6 +209,7 @@ private fun WidgetTile(
         Spacer(modifier = GlanceModifier.height(2.dp))
         Text(
             text = value,
+            maxLines = 1,
             style = TextStyle(
                 color = ColorProvider(accentColor),
                 fontSize = 14.sp,
@@ -216,6 +218,7 @@ private fun WidgetTile(
         )
         Text(
             text = sub,
+            maxLines = 1,
             style = TextStyle(
                 color = ColorProvider(ink),
                 fontSize = 10.sp
@@ -230,15 +233,15 @@ class MotoCortexCarWidgetReceiver : GlanceAppWidgetReceiver() {
 
 /**
  * Background bridge throttling Glance widget IPC updates to at most every 15 seconds
- * (or immediately on Live/Disconnected transitions) so home/car split-screen widgets stay fresh
- * without starving battery or CPU.
+ * (or immediately on Live/Disconnected transitions, DTE calibrations, or widget config changes).
  */
 @Singleton
 class WidgetUpdateBridge @Inject constructor(
     @ApplicationContext private val context: Context,
     private val elm327Service: Elm327Service,
     private val derivedMetricsEngine: DerivedMetricsEngine,
-    private val sensorFusionManager: SensorFusionManager
+    private val sensorFusionManager: SensorFusionManager,
+    private val cockpitPreferences: CockpitPreferences
 ) {
     companion object {
         private const val TAG = "WidgetUpdateBridge"
@@ -249,6 +252,7 @@ class WidgetUpdateBridge @Inject constructor(
     private var started = false
     private var lastUpdateMs = 0L
     private var lastWasLive: Boolean? = null
+    private var lastWidgetKey: String? = null
 
     fun start() {
         if (started) return
@@ -257,22 +261,38 @@ class WidgetUpdateBridge @Inject constructor(
             combine(
                 elm327Service.connectionState,
                 derivedMetricsEngine.derivedMetrics,
-                sensorFusionManager.dailyPeaks
-            ) { conn, _, _ ->
-                conn is ConnectionState.Live || conn is ConnectionState.Reconnecting
-            }.collect { isLive ->
+                sensorFusionManager.dailyPeaks,
+                cockpitPreferences.config
+            ) { conn, _, _, cfg ->
+                val isLive = conn is ConnectionState.Live || conn is ConnectionState.Reconnecting
+                val widgetKey = "${TelemetrySurfaceSelectionMath.serialize(cfg.widgetMetrics)}|${cfg.powerUnitKw}"
+                isLive to widgetKey
+            }.collect { (isLive, widgetKey) ->
                 val now = System.currentTimeMillis()
                 val transitioned = lastWasLive != isLive
-                if (transitioned || now - lastUpdateMs >= MIN_UPDATE_INTERVAL_MS) {
+                val configChanged = lastWidgetKey != widgetKey
+                if (transitioned || configChanged || now - lastUpdateMs >= MIN_UPDATE_INTERVAL_MS) {
                     lastWasLive = isLive
+                    lastWidgetKey = widgetKey
                     lastUpdateMs = now
-                    try {
-                        MotoCortexCarWidget().updateAll(context)
-                    } catch (e: Exception) {
-                        Log.d(TAG, "Widget update skipped: ${e.message}")
-                    }
+                    pushWidgetUpdate()
                 }
             }
+        }
+    }
+
+    fun triggerImmediateUpdate() {
+        lastUpdateMs = System.currentTimeMillis()
+        scope.launch {
+            pushWidgetUpdate()
+        }
+    }
+
+    private suspend fun pushWidgetUpdate() {
+        try {
+            MotoCortexCarWidget().updateAll(context)
+        } catch (e: Exception) {
+            Log.d(TAG, "Widget update skipped: ${e.message}")
         }
     }
 }

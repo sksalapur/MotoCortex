@@ -11,11 +11,13 @@ import com.motocortex.data.local.MotoCortexDatabase
 import com.motocortex.data.local.entity.BikeProfileEntity
 import com.motocortex.data.preferences.CockpitPreferences
 import com.motocortex.data.preferences.CockpitUiConfig
+import com.motocortex.data.preferences.TelemetrySurfaceMetric
 import com.motocortex.data.repository.BikeProfileRepository
 import com.motocortex.data.repository.FuelRepository
 import com.motocortex.domain.trip.DailyPeaks
 import com.motocortex.domain.trip.ExternalImuStatus
 import com.motocortex.domain.trip.SensorFusionManager
+import com.motocortex.feature.auto.WidgetUpdateBridge
 import com.motocortex.ui.theme.HudLayout
 import com.motocortex.ui.theme.HudPalette
 import com.motocortex.ui.theme.LiquidGlassMode
@@ -35,6 +37,7 @@ class SettingsViewModel @Inject constructor(
     private val elm327Service: Elm327Service,
     private val sensorFusionManager: SensorFusionManager,
     private val cockpitPreferences: CockpitPreferences,
+    private val widgetUpdateBridge: WidgetUpdateBridge,
     private val database: MotoCortexDatabase
 ) : ViewModel() {
 
@@ -82,9 +85,32 @@ class SettingsViewModel @Inject constructor(
     fun setShiftLightEnabled(enabled: Boolean) = cockpitPreferences.setShiftLightEnabled(enabled)
     fun setShowGForcePod(show: Boolean) = cockpitPreferences.setShowGForcePod(show)
     fun setRideModeEnabled(enabled: Boolean) = cockpitPreferences.setRideModeEnabled(enabled)
-    fun setPowerUnitKw(useKw: Boolean) = cockpitPreferences.setPowerUnitKw(useKw)
+    fun setPowerUnitKw(useKw: Boolean) {
+        cockpitPreferences.setPowerUnitKw(useKw)
+        widgetUpdateBridge.triggerImmediateUpdate()
+    }
     fun setExternalImuEnabled(enabled: Boolean) = cockpitPreferences.setExternalImuEnabled(enabled)
     fun setLiquidGlassMode(mode: LiquidGlassMode) = cockpitPreferences.setLiquidGlassMode(mode)
+
+    fun toggleAutoSurfaceMetric(metric: TelemetrySurfaceMetric) {
+        cockpitPreferences.toggleAutoSurfaceMetric(metric)
+        widgetUpdateBridge.triggerImmediateUpdate()
+    }
+
+    fun toggleWidgetSurfaceMetric(metric: TelemetrySurfaceMetric) {
+        val accepted = cockpitPreferences.toggleWidgetSurfaceMetric(metric)
+        if (!accepted) {
+            _statusMessage.value = "Widget holds 1–4 active attributes from your Auto list"
+        } else {
+            widgetUpdateBridge.triggerImmediateUpdate()
+        }
+    }
+
+    fun resetAutoAndWidgetMetrics() {
+        cockpitPreferences.resetAutoAndWidgetMetrics()
+        widgetUpdateBridge.triggerImmediateUpdate()
+        _statusMessage.value = "Android Auto & Widget attributes reset to defaults"
+    }
 
     fun switchProfile(profileId: String) {
         viewModelScope.launch {
@@ -149,6 +175,7 @@ class SettingsViewModel @Inject constructor(
                     }
                 }
                 _statusMessage.value = msg
+                widgetUpdateBridge.triggerImmediateUpdate()
             }
         }
     }
@@ -166,6 +193,7 @@ class SettingsViewModel @Inject constructor(
                 baselineMileageKmL = baselineMileageKmL
             )
             if (res != null) {
+                widgetUpdateBridge.triggerImmediateUpdate()
                 val cappedNote = if (res.wasClampedToTank) " (capped to tank max)" else ""
                 _statusMessage.value =
                     "Range calibrated: ${res.resultingDteKm.toInt()} km DTE • Tank ${String.format(java.util.Locale.US, "%.2f", res.remainingFuelL)} L @ ${String.format(java.util.Locale.US, "%.1f", res.baselineMileageKmL)} km/L$cappedNote"

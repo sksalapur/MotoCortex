@@ -177,6 +177,8 @@ class DataBackupManagerTest {
                 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
                 <map>
                     <string name="route_map_mode">osm_map</string>
+                    <string name="auto_app_metrics">speed,rpm_gear,coolant,dte_fuel</string>
+                    <string name="widget_metrics">dte_fuel,coolant</string>
                 </map>
                 """.trimIndent()
             )
@@ -196,7 +198,10 @@ class DataBackupManagerTest {
                 val root = JSONObject(manifestJson)
                 assertTrue(root.getBoolean("includesDteCalibration"))
                 assertTrue(root.getBoolean("includesRouteViewerPreference"))
+                assertTrue(root.getBoolean("includesAutoWidgetPreferences"))
                 assertEquals("osm_map", root.getString("routeMapMode"))
+                assertEquals("speed,rpm_gear,coolant,dte_fuel", root.getString("autoAppMetrics"))
+                assertEquals("dte_fuel,coolant", root.getString("widgetMetrics"))
                 assertEquals(1, root.getInt("fuelLogCount"))
                 val cal = root.getJSONObject("activeFuelCalibration")
                 assertEquals(0.75, cal.getDouble("remainingFuelL"), 1e-6)
