@@ -5,157 +5,148 @@
 <h1 align="center">🏍️ MotoCortex</h1>
 
 <p align="center">
-  <strong>Next-Gen Motorcycle Telemetry & Diagnostics Dashboard.</strong>
+  <strong>Next-Gen Offline Motorcycle Telemetry, Android Auto &amp; ISO-TP Diagnostics HUD</strong>
 </p>
 
 <p align="center">
-  <em>No cloud dependencies. Absolute privacy. Real-time engine metrics directly on your handlebars.</em>
+  <em>Zero cloud dependencies. Absolute privacy. Real-time engine physics, GPU shaders, and diagnostics directly on your handlebars and dashboard.</em>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Kotlin-2.0+-7F52FF?logo=kotlin&logoColor=white" />
+  <img src="https://img.shields.io/badge/Kotlin-2.1+-7F52FF?logo=kotlin&logoColor=white" />
   <img src="https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?logo=jetpackcompose&logoColor=white" />
   <img src="https://img.shields.io/badge/Bluetooth-RFCOMM-0082FC?logo=bluetooth&logoColor=white" />
-  <img src="https://img.shields.io/badge/OBD2-ELM327-FF4500?logo=obd&logoColor=white" />
-  <img src="https://img.shields.io/badge/Room-Database-34A853?logo=sqlite&logoColor=white" />
-  <img src="https://img.shields.io/badge/Releases-Pre--Release-brightgreen" />
+  <img src="https://img.shields.io/badge/OBD2-ISO--TP_%2F_ELM327-FF4500" />
+  <img src="https://img.shields.io/badge/Android_Auto-CarAppService-3DDC84?logo=androidauto&logoColor=white" />
+  <img src="https://img.shields.io/badge/Room-v2_Database-34A853?logo=sqlite&logoColor=white" />
+  <img src="https://img.shields.io/badge/Unit_Tests-15+_Suites-brightgreen" />
 </p>
 
 ---
 
-## 🤔 The Problem
+## 🤔 Why MotoCortex Exists
 
-Every existing motorcycle OBD telemetry app suffers from at least one of these issues:
+| Existing Solution | The Problem |
+|-------------------|-------------|
+| Generic OBD2 Apps | Cluttered gauge packs never designed for one-glance readability on a moving motorcycle. |
+| Cloud-Tethered Apps | Require internet connectivity, mandatory logins, and harvest trip/GPS telemetry. |
+| Budget ELM327 Clones | Fail standard Android Bluetooth SPP UUID handshakes silently without low-level fallback. |
+| Single-Screen Trackers | Lack multi-frame ISO-TP DTC decoding, Android Auto projection, calibrated power/torque math, or offline backup/restore. |
 
-| Solution | The Catch |
-|----------|-----------|
-| Generic OBD Apps (Torque, etc.) | Clunky, outdated UI not designed for quick glances on a moving motorcycle. |
-| Cloud-Tethered Dashboards | Require internet connection, mandate account creation, and compromise privacy. |
-| Proprietary Scanners | Expensive, hardware-locked, and lack customizable UI elements. |
-| Cheap ELM327 Clones | Fail to connect properly on modern Android devices due to standard SPP UUID issues. |
-
-**MotoCortex fixes all of this.** It is an entirely offline, privacy-first, beautifully designed HUD built specifically for motorcycles. No sign-ups, no data harvesting—just pure telemetry.
+**MotoCortex fixes all of this** as a 100% offline, privacy-first telemetry platform spanning Android phone HUD, Android Auto head units, and Glance home-screen widgets.
 
 ---
 
-## ⚡ How It Works
+## ⚡ System Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        MotoCortex App                           │
-│                                                                 │
-│  Rider connects to ELM327 Bluetooth OBD2 adapter                │
-│       │                                                         │
-│       ▼                                                         │
-│  ┌──────────────────────────────────────────────┐               │
-│  │  Bluetooth Connection Engine                 │               │
-│  │  → Attempts standard SPP UUID connect        │               │
-│  │  → Auto-fallbacks to RFCOMM Channel 1 via    │               │
-│  │    reflection for maximum adapter support    │               │
-│  └──────────────┬───────────────────────────────┘               │
-│                 │ Connection Established                        │
-│                 ▼                                               │
-│  ┌──────────────────────────────────────────────┐               │
-│  │  Telemetry & Metric Processing               │               │
-│  │                                              │               │
-│  │  Step 1: High-Frequency PID Polling          │               │
-│  │  → Requests RPM, Speed, Temp, Throttle       │               │
-│  │                                              │               │
-│  │  Step 2: Derived Metrics Engine              │               │
-│  │  → Infers true Ignition State (Running/Off)  │               │
-│  │  → Calibrates raw throttle (12-88 to 0-100)  │               │
-│  │                                              │               │
-│  │  Step 3: Immersive Heads-Up Display (HUD)    │               │
-│  │  → Renders data with zero-distraction UI     │               │
-│  │  → Auto-clears stale data on disconnect      │               │
-│  │                                              │               │
-│  │  Step 4: Background Trip Recording           │               │
-│  │  → Android Foreground Service + WakeLock     │               │
-│  │  → Records continuously with screen off      │               │
-│  └──────────────────────────────────────────────┘               │
-│                 │                                               │
-│                 ▼                                               │
-│        Local Room Database (Trip History)                       │
-│   (All data remains strictly on your device)                    │
-└─────────────────────────────────────────────────────────────────┘
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│                           MotoCortex Platform                            │
+│                                                                          │
+│  [ELM327 Adapter] ──(SPP UUID / RFCOMM Ch.1 Reflection)──> Elm327Service │
+│                                                                 │        │
+│  [UDP IMU Bridge] ──(Lean Angle / Motion Packets)──────> ExternalImuParser
+│                                                                 │        │
+│                                                                 ▼        │
+│   ┌──────────────────────────────────────────────────────────────────┐   │
+│   │  OBD2 & ISO-TP Core (IsoTpDtcParser, ResponseParser, PidRegistry)│   │
+│   └─────────────────────────────┬────────────────────────────────────┘   │
+│                                 ▼                                        │
+│   ┌──────────────────────────────────────────────────────────────────┐   │
+│   │  Domain Physics & Diagnostics Engine                             │   │
+│   │  • DerivedMetricsEngine • Speed-Density Power & Torque Calc      │   │
+│   │  • Gear & Clutch-Slip Detection • Engine Protection & Alerts     │   │
+│   └───────┬──────────────────────────┬───────────────────────┬───────┘   │
+│           │                          │                       │           │
+│           ▼                          ▼                       ▼           │
+│   [AGSL OLED Cockpit]      [Android Auto Service]     [Room DB v2 +      │
+│   4 Pluggable HUD Themes   + Glance Home Widget       ZIP/GPX/CSV Export]│
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## ✨ Features
+## ✨ Key Capabilities
 
-### 🏍️ Immersive Heads-Up Display (HUD)
-- **Zero Distraction UI:** Designed specifically for riders. Large, clear typography and minimalist design ensure you can read metrics with a quick glance.
-- **Dynamic Ignition Detection:** Smartly infers if your engine is running or just idling based on RPM, coolant temperature, and engine load.
-- **Calibrated Throttle:** Automatically maps raw OBD throttle values into a clean, accurate `0% to 100%` display.
+### 🏍️ Immersive AGSL Liquid-Glass Cockpit
+- **4 Pluggable Motorsport HUD Themes:** High-contrast OLED layouts with `AGSL` `RuntimeShader` bezels, overlays, and liquid-glass UI chrome designed for quick glances in sunlight or night rides.
+- **Dynamic Ignition & Calibrated Throttle:** Infers true engine running vs idle states from RPM, coolant temperature, and engine load while calibrating raw throttle telemetry cleanly (`0%–100%`).
+- **Auto-Clearing Stale Telemetry:** Immediately resets readouts to `--` on adapter disconnect so frozen stale values are never trusted.
 
-### 🔌 Bulletproof Bluetooth Architecture
-- **Reflection Fallback Mechanism:** Cheap ELM327 clones often fail standard Android Bluetooth connection protocols. MotoCortex implements a specialized RFCOMM Channel 1 reflection fallback, ensuring compatibility with almost any adapter.
-- **Auto-clearing Telemetry:** If the connection drops, all HUD values immediately revert to `--` so you never rely on stale, frozen data.
+### 🔌 Bulletproof ELM327 Bluetooth & ISO-TP Diagnostics
+- **RFCOMM Reflection Fallback:** Automatically falls back from standard Android SPP UUID sockets to RFCOMM Channel 1 reflection for broad compatibility with budget ELM327 adapters.
+- **Multi-Frame ISO-TP DTC Parser:** Decodes multi-frame diagnostic trouble codes (`IsoTpDtcParser`) backed by a bundled offline DTC database (`dtc_codes.json`) and persistent `DtcHistoryDao`.
+- **Bulletproof Auto-Pairing:** Foreground-scoped PIN handling (`1234` / `0000`) and nearby Bluetooth discovery without intrusive background prompts.
 
-### 🔒 100% Offline & Privacy-First
-- **No Cloud Dependencies:** Firebase Auth, Firestore, and Cloud Sync have been completely stripped out.
-- **Local Storage:** All trip history and telemetry data are saved securely in your device's local Room database. 
+### 🧠 Derived Physics, Lean Angle & Performance Lab
+- **Speed-Density Volumetric Efficiency & Power/Torque Math:** Real-time high-load torque calibration (`PowerTorqueCalculator`), gear ratio detection (`GearDetector`), clutch-slip detection, battery health monitoring, fuel economy, and manual DTE calibration.
+- **UDP IMU Telemetry Bridge:** Parses external UDP IMU packets (`ExternalImuPacketParser`) to log peak lean angles alongside GPS route telemetry and zoomable trip map viewers.
+- **Service & Performance Tracking:** Tracks `0–60` / acceleration runs (`PerformanceRunDao`), maintenance records (`ServiceRecordDao`), and rider scoring.
 
-### 📱 Background Trip Recording
-- **Foreground Service & WakeLocks:** Keep your phone in your pocket. MotoCortex utilizes Android Foreground Services and `PARTIAL_WAKE_LOCK` to ensure your trip continues recording flawlessly even when the screen is locked.
-- **Intuitive Management:** Easily manage your ride history with fluid swipe-to-delete gestures.
+### 🚗 Android Auto, Home Widget & 100% Offline Privacy
+- **Android Auto Projection & Glance Widget:** `MotoCortexCarAppService` and `MotoCortexCarWidget` surface selectable live telemetry metrics natively on vehicle displays and home screens.
+- **Foreground Trip Recording + WakeLocks:** Continuous background logging with screen off via `TripRecordingService` + `PARTIAL_WAKE_LOCK`.
+- **Zero Cloud Dependencies:** 100% local Room v2 persistence (`MotoCortexMigrations`) with full ZIP backup/restore plus GPX and CSV exports.
+
+---
+
+## 📂 Project Architecture
+
+```text
+MotoCortex/
+├── app/src/main/java/com/motocortex/
+│   ├── core/bluetooth/    # Elm327Service (SPP + RFCOMM reflection), AutoPairingReceiver
+│   ├── core/obd/          # PidRegistry, ResponseParser, IsoTpDtcParser
+│   ├── data/local/        # MotoCortexDatabase (Room v2), Migrations, DAOs & Entities
+│   ├── data/repository/   # Trip, Diagnostic, BikeProfile, DTE & ZIP/GPX/CSV Export
+│   ├── domain/metrics/    # DerivedMetrics, PowerTorque, Gear, ClutchSlip, BatteryHealth
+│   ├── domain/alerts/     # AlertEngine + AlertCooldownManager
+│   ├── domain/trip/       # TripRecordingService, ExternalImuPacketParser, DailyLeanTracker
+│   ├── feature/hud/       # Motorsport OLED HUD themes, AGSL RuntimeShader cockpit
+│   ├── feature/auto/      # Android Auto CarAppService & Glance home widget
+│   └── feature/settings/  # Grouped 5-category Settings Hub & ZIP backup picker
+└── app/src/test/java/com/motocortex/
+    └── ...                # 15+ JVM unit test suites (ISO-TP, Room migrations, math, alerts)
+```
 
 ---
 
 ## 🛠️ Tech Stack
 
-| Layer | Technology | Why This Choice |
-|-------|------------|-----------------|
-| **UI** | Jetpack Compose + Material 3 | Declarative, smooth, and highly customizable UI for the HUD |
-| **Architecture** | MVVM + `StateFlow` | Unidirectional data flow, ensuring the UI always reflects the exact OBD state |
-| **Connectivity** | Bluetooth RFCOMM Sockets | Direct serial communication with the ELM327 adapter |
-| **Local DB** | Room Database | Persistent, offline trip history storage |
-| **Background** | Foreground Services + WakeLocks | Guaranteed continuous telemetry logging while the screen is off |
-| **Distribution** | GitHub Releases + GitHub Actions | Automated CI/CD pipelines independent of Play Store approval cycles |
+| Layer | Technology | Role |
+|-------|------------|------|
+| **UI & Shaders** | Jetpack Compose + Material 3 + `AGSL` | Motorsport HUD themes, liquid-glass shaders, zoomable route maps |
+| **Vehicle Projection** | Android Car App Library + Glance | Android Auto `CarAppService` & home-screen telemetry widgets |
+| **Architecture** | MVVM + Hilt + Kotlin Coroutines / `StateFlow` | Deterministic unidirectional telemetry flow |
+| **Hardware Comms** | Bluetooth Classic RFCOMM Sockets + UDP | Resilient ELM327 serial link + external IMU telemetry bridge |
+| **Diagnostics & Math** | Custom OBD2 / ISO-TP Parsers + Speed-Density | Multi-frame DTC decoding, calibrated power/torque & clutch detection |
+| **Local Persistence** | Room Database v2 + SQLite Migrations | Offline-first trip logs, DTC history, fuel logs, maintenance & backups |
+| **Verification** | JUnit + JVM Test Suite (`15+` suites) | Covers ISO-TP parsing, Room 1->2 migrations, alert cooldowns & physics math |
 
 ---
 
-## 📦 Release History
+## 📦 Release & Development History
 
-| Version | Highlight |
-|---------|-----------|
-| **v0.0.1** | **The Offline Pre-Release** — Complete removal of cloud/Firebase dependencies. Introduced background screen-off recording, bulletproof RFCOMM connection fallback, smart ignition detection, and calibrated throttle metrics. |
+| Milestone | Highlights |
+|-----------|-----------|
+| **v2 Revamp** | Room v2 migrations, ISO-TP multi-frame DTCs, speed-density power/torque calibration, 4 AGSL HUD themes, Android Auto `CarAppService`, Glance widget, UDP IMU lean bridge, full ZIP backups & 15+ unit test suites (`revamp/v2-autonomous` -> `main`). |
+| **v0.0.1** | Offline Pre-Release — Stripped Firebase/cloud dependencies; introduced RFCOMM Channel 1 reflection fallback, smart ignition inference, calibrated throttle & Foreground Service recording. |
 
 ---
 
 ## 🚀 Getting Started
 
-### 1. Install MotoCortex
+### Option 1: Install Pre-Built APK
+1. Download the latest APK from [GitHub Releases](https://github.com/sksalapur/MotoCortex/releases).
+2. Install on Android (`minSdk 26` / Android 8.0+). If prompted by Play Protect, select **More details → Install anyway**.
+3. Pair your **ELM327 Bluetooth OBD2 adapter**, switch motorcycle ignition to **ON**, launch MotoCortex, and connect.
 
-1. Head to the [GitHub Releases](https://github.com/sksalapur/MotoCortex/releases) page and download the latest `app-debug.apk`.
-2. Open the APK on your Android device to install.
+### Option 2: Build & Run Tests from Source
 
-> **Note:** Since MotoCortex is distributed via GitHub Releases (not the Play Store), Android may show a Play Protect warning. Tap **More details → Install anyway** to proceed.
-
-### 2. Connect Your Adapter
-
-1. Plug your **ELM327 OBD2 adapter** into your motorcycle's diagnostic port.
-2. Turn your motorcycle's ignition to the **ON** position.
-3. Pair the adapter to your Android device via the system Bluetooth settings.
-4. Launch MotoCortex, tap the connection button, and select your paired adapter.
-
-### Building from Source
-
-If you want to build MotoCortex yourself instead of installing the APK:
-
-**Prerequisites:**
-- Android Studio Ladybug (or newer)
-- JDK 17
-- Android SDK 35
+**Prerequisites:** Android Studio Ladybug+ | JDK 17 | Android SDK 35
 
 ```bash
-# Clone the repository
-git clone git@github.com:sksalapur/MotoCortex.git
-
-# Navigate to the project directory
+git clone https://github.com/sksalapur/MotoCortex.git
 cd MotoCortex
-
-# Build the debug APK
-./gradlew assembleDebug
+./gradlew testDebugUnitTest assembleDebug
 ```
